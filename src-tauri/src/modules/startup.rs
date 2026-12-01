@@ -285,8 +285,11 @@ mod win32 {
                 if rc == ERROR_SUCCESS && (val_type == REG_SZ || val_type == REG_EXPAND_SZ) {
                     let name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
                     let wide_chars: Vec<u16> = data_buf[..(data_len as usize & !1)]
-                        .chunks_exact(2)
-                        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .copied()
+                        .map(u16::from_le_bytes)
                         .collect();
                     let command = decode_wide_z(&wide_chars);
                     let enabled = *approved.get(&name.to_ascii_lowercase()).unwrap_or(&true);
@@ -357,7 +360,7 @@ mod win32 {
             true,
         ));
         items.extend(read_startup_folder());
-        items.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
+        items.sort_by_key(|a| a.name.to_ascii_lowercase());
         items
     }
 

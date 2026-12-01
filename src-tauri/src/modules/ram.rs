@@ -272,7 +272,7 @@ mod win32 {
             if hmod.is_null() {
                 return false;
             }
-            let proc = GetProcAddress(hmod, b"NtSetSystemInformation\0".as_ptr());
+            let proc = GetProcAddress(hmod, c"NtSetSystemInformation".as_ptr().cast::<u8>());
             let Some(func) = proc else {
                 return false;
             };
