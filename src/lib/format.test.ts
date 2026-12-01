@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatDuration, normalizeExeName, ramTone, visibleTabs } from './format';
+import {
+  formatBytes,
+  formatDuration,
+  formatRate,
+  normalizeExeName,
+  ramTone,
+  visibleTabs,
+} from './format';
 
 describe('format utilities', () => {
   it('formats byte sizes accurately', () => {
@@ -31,6 +38,13 @@ describe('format utilities', () => {
     expect(normalizeExeName('has space.exe')).toBeNull();
   });
 
+  it('formats network transfer rates cleanly', () => {
+    expect(formatRate(0)).toBe('0 B/s');
+    expect(formatRate(-10)).toBe('0 B/s');
+    expect(formatRate(1536)).toBe('1.50 KB/s');
+    expect(formatRate(12 * 1024 * 1024)).toBe('12.0 MB/s');
+  });
+
   it('filters visible tabs from module toggles while keeping settings', () => {
     expect(
       visibleTabs({
@@ -43,5 +57,17 @@ describe('format utilities', () => {
         miniWidget: false,
       }),
     ).toEqual(['ram', 'startup', 'settings']);
+
+    expect(
+      visibleTabs({
+        ramBoost: true,
+        junkCleaner: true,
+        startupManager: true,
+        devCleaner: true,
+        diskScanner: true,
+        appUninstaller: true,
+        miniWidget: true,
+      }),
+    ).toEqual(['ram', 'cleaner', 'dev', 'disk', 'apps', 'startup', 'settings']);
   });
 });

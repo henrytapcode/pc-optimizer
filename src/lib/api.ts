@@ -5,12 +5,21 @@ import type {
   AppError,
   BoostResult,
   CleanResult,
+  DevCacheScanResult,
+  DiskScanStatus,
+  DriveInfo,
   EcoModeResult,
+  InstalledApp,
   JunkScanResult,
+  LaunchUninstallResult,
+  LeftoverItem,
+  LeftoverTarget,
   ProcessInfo,
+  StaleDevScanResult,
   StartupItem,
   SystemSnapshot,
   TerminateResult,
+  WidgetSnapshot,
 } from './types';
 
 export function isTauriRuntime(): boolean {
@@ -93,5 +102,89 @@ export const api = {
 
   hideFlyoutWindow(): Promise<void> {
     return isTauriRuntime() ? invoke<void>('hide_flyout_window') : mock.hideFlyoutWindow();
+  },
+
+  openFlyoutWindow(): Promise<void> {
+    return isTauriRuntime() ? invoke<void>('open_flyout_window') : mock.openFlyoutWindow();
+  },
+
+  scanDevCaches(): Promise<DevCacheScanResult> {
+    return isTauriRuntime() ? invoke<DevCacheScanResult>('scan_dev_caches') : mock.scanDevCaches();
+  },
+
+  cleanDevCaches(categoryIds: string[]): Promise<CleanResult> {
+    return isTauriRuntime()
+      ? invoke<CleanResult>('clean_dev_caches', { categoryIds })
+      : mock.cleanDevCaches(categoryIds);
+  },
+
+  scanStaleDevDirs(): Promise<StaleDevScanResult> {
+    return isTauriRuntime()
+      ? invoke<StaleDevScanResult>('scan_stale_dev_dirs')
+      : mock.scanStaleDevDirs();
+  },
+
+  cleanStaleDevDirs(paths: string[]): Promise<CleanResult> {
+    return isTauriRuntime()
+      ? invoke<CleanResult>('clean_stale_dev_dirs', { paths })
+      : mock.cleanStaleDevDirs(paths);
+  },
+
+  listDrives(): Promise<DriveInfo[]> {
+    return isTauriRuntime() ? invoke<DriveInfo[]>('list_drives') : mock.listDrives();
+  },
+
+  startDiskScan(rootPath: string, minLargeFileMb?: number): Promise<DiskScanStatus> {
+    return isTauriRuntime()
+      ? invoke<DiskScanStatus>('start_disk_scan', { rootPath, minLargeFileMb })
+      : mock.startDiskScan(rootPath, minLargeFileMb);
+  },
+
+  getDiskScanStatus(): Promise<DiskScanStatus> {
+    return isTauriRuntime()
+      ? invoke<DiskScanStatus>('get_disk_scan_status')
+      : mock.getDiskScanStatus();
+  },
+
+  cancelDiskScan(): Promise<DiskScanStatus> {
+    return isTauriRuntime()
+      ? invoke<DiskScanStatus>('cancel_disk_scan')
+      : mock.cancelDiskScan();
+  },
+
+  revealInExplorer(path: string): Promise<void> {
+    return isTauriRuntime()
+      ? invoke<void>('reveal_in_explorer', { path })
+      : mock.revealInExplorer(path);
+  },
+
+  listInstalledApps(): Promise<InstalledApp[]> {
+    return isTauriRuntime()
+      ? invoke<InstalledApp[]>('list_installed_apps')
+      : mock.listInstalledApps();
+  },
+
+  launchUninstaller(appId: string): Promise<LaunchUninstallResult> {
+    return isTauriRuntime()
+      ? invoke<LaunchUninstallResult>('launch_uninstaller', { appId })
+      : mock.launchUninstaller(appId);
+  },
+
+  scanAppLeftovers(appName: string, publisher?: string | null): Promise<LeftoverItem[]> {
+    return isTauriRuntime()
+      ? invoke<LeftoverItem[]>('scan_app_leftovers', { appName, publisher: publisher ?? null })
+      : mock.scanAppLeftovers(appName, publisher);
+  },
+
+  cleanAppLeftovers(targets: LeftoverTarget[]): Promise<CleanResult> {
+    return isTauriRuntime()
+      ? invoke<CleanResult>('clean_app_leftovers', { targets })
+      : mock.cleanAppLeftovers(targets);
+  },
+
+  getWidgetSnapshot(): Promise<WidgetSnapshot> {
+    return isTauriRuntime()
+      ? invoke<WidgetSnapshot>('get_widget_snapshot')
+      : mock.getWidgetSnapshot();
   },
 };

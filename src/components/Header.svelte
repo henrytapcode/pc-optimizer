@@ -14,9 +14,14 @@
   const TAB_LABELS: Record<TabId, string> = {
     ram: 'Boost',
     cleaner: 'Clean',
+    dev: 'Dev',
+    disk: 'Disk',
+    apps: 'Apps',
     startup: 'Startup',
     settings: 'Settings',
   };
+
+  const navCols = $derived(tabs.length > 4 ? 4 : Math.max(1, tabs.length));
 </script>
 
 <header class="shrink-0 border-b border-white/[0.08] bg-[#101622]/95 px-3.5 pt-3 pb-2.5">
@@ -67,12 +72,15 @@
     </button>
   </div>
 
-  <nav class="mt-2.5 grid gap-1 rounded-lg bg-[#0b0f17] p-1 ring-1 ring-white/[0.06]" style="grid-template-columns: repeat({tabs.length}, minmax(0, 1fr));">
+  <nav
+    class="mt-2.5 grid gap-1 rounded-lg bg-[#0b0f17] p-1 ring-1 ring-white/[0.06]"
+    style="grid-template-columns: repeat({navCols}, minmax(0, 1fr));"
+  >
     {#each tabs as tab}
       <button
         type="button"
         onclick={() => onSelectTab(tab)}
-        class="pressable rounded-md px-2 py-1.5 text-[12px] font-medium {activeTab === tab
+        class="pressable truncate rounded-md px-1.5 py-1.5 text-[11px] font-medium {activeTab === tab
           ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/30'
           : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'}"
       >

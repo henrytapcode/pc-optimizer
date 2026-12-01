@@ -20,9 +20,15 @@ export interface RamConfig {
   pauseWhenFullscreen: boolean;
 }
 
+export interface DevCleanerConfig {
+  projectRoots: string[];
+  staleDaysThreshold: number;
+}
+
 export interface AppConfig {
   modules: ModuleToggles;
   ram: RamConfig;
+  devCleaner: DevCleanerConfig;
   lazyWebviewUnloadSec: number;
 }
 
@@ -103,4 +109,122 @@ export interface TerminateResult {
   terminated: boolean;
 }
 
-export type TabId = 'ram' | 'cleaner' | 'startup' | 'settings';
+// --- Wave 2 DTOs ---
+
+export interface DevCacheCategory {
+  id: string;
+  name: string;
+  pathHint: string;
+  sizeBytes: number;
+  fileCount: number;
+  description: string;
+}
+
+export interface DevCacheScanResult {
+  categories: DevCacheCategory[];
+  totalBytes: number;
+  totalFiles: number;
+  scannedAtMs: number;
+}
+
+export type DevArtifactKind = 'nodeModules' | 'target';
+
+export interface StaleDevDir {
+  path: string;
+  projectName: string;
+  kind: DevArtifactKind;
+  sizeBytes: number;
+  fileCount: number;
+  ageDays: number;
+}
+
+export interface StaleDevScanResult {
+  items: StaleDevDir[];
+  totalBytes: number;
+  rootsScanned: number;
+  skippedRoots: string[];
+  scannedAtMs: number;
+}
+
+export interface DriveInfo {
+  rootPath: string;
+  label: string;
+  totalBytes: number;
+  freeBytes: number;
+  usedBytes: number;
+}
+
+export type DiskScanState = 'idle' | 'scanning' | 'completed' | 'cancelled' | 'failed';
+
+export interface DiskFolderEntry {
+  path: string;
+  name: string;
+  sizeBytes: number;
+  fileCount: number;
+  pctOfScanned: number;
+}
+
+export interface DiskFileEntry {
+  path: string;
+  name: string;
+  sizeBytes: number;
+  modifiedMs: number;
+}
+
+export interface DiskScanStatus {
+  scanId: number;
+  state: DiskScanState;
+  rootPath: string;
+  minLargeFileMb: number;
+  scannedBytes: number;
+  scannedFiles: number;
+  scannedDirs: number;
+  skippedEntries: number;
+  truncated: boolean;
+  elapsedMs: number;
+  error: string | null;
+  topFolders: DiskFolderEntry[];
+  largeFiles: DiskFileEntry[];
+}
+
+export interface InstalledApp {
+  id: string;
+  name: string;
+  publisher: string;
+  version: string;
+  estimatedSizeBytes: number;
+  installLocation: string;
+  installDate: string;
+  requiresAdmin: boolean;
+}
+
+export interface LaunchUninstallResult {
+  id: string;
+  launched: boolean;
+  usedElevation: boolean;
+}
+
+export type LeftoverRoot = 'localAppData' | 'roamingAppData' | 'programData';
+
+export interface LeftoverItem {
+  root: LeftoverRoot;
+  folderName: string;
+  fullPath: string;
+  sizeBytes: number;
+  fileCount: number;
+}
+
+export interface LeftoverTarget {
+  root: LeftoverRoot;
+  folderName: string;
+}
+
+export interface WidgetSnapshot {
+  memoryUsagePct: number;
+  cpuUsagePct: number;
+  netDownBytesPerSec: number;
+  netUpBytesPerSec: number;
+  isFullscreen: boolean;
+}
+
+export type TabId = 'ram' | 'cleaner' | 'dev' | 'disk' | 'apps' | 'startup' | 'settings';

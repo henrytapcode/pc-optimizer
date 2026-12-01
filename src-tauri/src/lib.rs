@@ -4,8 +4,10 @@ mod modules;
 mod tray;
 
 use crate::models::{
-    AppConfig, AppError, BoostResult, CleanResult, EcoModeResult, JunkScanResult, ProcessInfo,
-    StartupItem, SystemSnapshot, TerminateResult,
+    AppConfig, AppError, BoostResult, CleanResult, DevCacheScanResult, DiskScanStatus, DriveInfo,
+    EcoModeResult, InstalledApp, JunkScanResult, LaunchUninstallResult, LeftoverItem,
+    LeftoverTarget, ProcessInfo, StaleDevScanResult, StartupItem, SystemSnapshot, TerminateResult,
+    WidgetSnapshot,
 };
 use crate::tray::{AppState, EXPLICIT_QUIT};
 use std::sync::atomic::Ordering;
@@ -17,13 +19,14 @@ fn get_config(state: State<'_, AppState>) -> AppConfig {
 }
 
 #[tauri::command]
-fn save_config(state: State<'_, AppState>, config: AppConfig) -> Result<AppConfig, AppError> {
+fn save_config(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    config: AppConfig,
+) -> Result<AppConfig, AppError> {
     let saved = config::save_config(config)?;
-    let mut guard = match state.config.lock() {
-        Ok(g) => g,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    *guard = saved.clone();
+    state.replace_config(saved.clone());
+    tray::sync_widget_window(&app, None);
     Ok(saved)
 }
 
@@ -78,6 +81,96 @@ fn hide_flyout_window(app: AppHandle) {
     tray::hide_flyout(&app);
 }
 
+#[tauri::command]
+fn open_flyout_window(app: AppHandle) {
+    tray::show_or_create_flyout(&app);
+}
+
+#[tauri::command]
+fn scan_dev_caches() -> DevCacheScanResult {
+    modules::dev_cleaner::scan_dev_caches()
+}
+
+#[tauri::command]
+fn clean_dev_caches(category_ids: Vec<String>) -> Result<CleanResult, AppError> {
+    modules::dev_cleaner::clean_dev_caches(&category_ids)
+}
+
+#[tauri::command]
+fn scan_stale_dev_dirs(state: State<'_, AppState>) -> StaleDevScanResult {
+    let cfg = state.current_config();
+    modules::dev_cleaner::scan_stale_dev_dirs(
+        &cfg.dev_cleaner.project_roots,
+        cfg.dev_cleaner.stale_days_threshold,
+    )
+}
+
+#[tauri::command]
+fn clean_stale_dev_dirs(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<CleanResult, AppError> {
+    let cfg = state.current_config();
+    modules::dev_cleaner::clean_stale_dev_dirs(&cfg.dev_cleaner.project_roots, &paths)
+}
+
+#[tauri::command]
+fn list_drives() -> Vec<DriveInfo> {
+    modules::disk_scanner::list_drives()
+}
+
+#[tauri::command]
+fn start_disk_scan(
+    state: State<'_, AppState>,
+    root_path: String,
+    min_large_file_mb: Option<u32>,
+) -> Result<DiskScanStatus, AppError> {
+    state.disk_scan.start_scan(&root_path, min_large_file_mb)
+}
+
+#[tauri::command]
+fn get_disk_scan_status(state: State<'_, AppState>) -> DiskScanStatus {
+    state.disk_scan.status()
+}
+
+#[tauri::command]
+fn cancel_disk_scan(state: State<'_, AppState>) -> DiskScanStatus {
+    state.disk_scan.cancel()
+}
+
+#[tauri::command]
+fn reveal_in_explorer(path: String) -> Result<(), AppError> {
+    modules::disk_scanner::reveal_in_explorer(&path)
+}
+
+#[tauri::command]
+fn list_installed_apps() -> Vec<InstalledApp> {
+    modules::uninstaller::list_installed_apps()
+}
+
+#[tauri::command]
+fn launch_uninstaller(app_id: String) -> Result<LaunchUninstallResult, AppError> {
+    modules::uninstaller::launch_uninstaller(&app_id)
+}
+
+#[tauri::command]
+fn scan_app_leftovers(
+    app_name: String,
+    publisher: Option<String>,
+) -> Result<Vec<LeftoverItem>, AppError> {
+    modules::uninstaller::scan_app_leftovers(&app_name, publisher.as_deref())
+}
+
+#[tauri::command]
+fn clean_app_leftovers(targets: Vec<LeftoverTarget>) -> Result<CleanResult, AppError> {
+    modules::uninstaller::clean_app_leftovers(&targets)
+}
+
+#[tauri::command]
+fn get_widget_snapshot() -> WidgetSnapshot {
+    modules::network::get_widget_snapshot()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_config = config::load_config();
@@ -98,10 +191,26 @@ pub fn run() {
             set_process_eco_mode,
             terminate_process,
             hide_flyout_window,
+            open_flyout_window,
+            scan_dev_caches,
+            clean_dev_caches,
+            scan_stale_dev_dirs,
+            clean_stale_dev_dirs,
+            list_drives,
+            start_disk_scan,
+            get_disk_scan_status,
+            cancel_disk_scan,
+            reveal_in_explorer,
+            list_installed_apps,
+            launch_uninstaller,
+            scan_app_leftovers,
+            clean_app_leftovers,
+            get_widget_snapshot,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
             tray::setup_tray(&handle)?;
+            tray::sync_widget_window(&handle, None);
             tray::spawn_background_monitor(handle.clone());
             if !start_minimized {
                 tray::show_or_create_flyout(&handle);

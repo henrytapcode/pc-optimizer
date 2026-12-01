@@ -54,4 +54,61 @@ describe('mock backend contract parity', () => {
     expect(extractErrorMessage('plain error')).toBe('plain error');
     expect(extractErrorMessage(null)).toBe('Unexpected error occurred.');
   });
+
+  it('sanitizes devCleaner config and supports dev cache + stale dir cleanup', async () => {
+    const backend = createMockBackend();
+    const cfg = await backend.getConfig();
+    const saved = await backend.saveConfig({
+      ...cfg,
+      devCleaner: {
+        projectRoots: ['D:\\Projects\\', 'd:\\projects', '\\\\evil\\share', '  '],
+        staleDaysThreshold: 2,
+      },
+    });
+    expect(saved.devCleaner.projectRoots).toEqual(['D:\\Projects']);
+    expect(saved.devCleaner.staleDaysThreshold).toBe(7);
+
+    const caches = await backend.scanDevCaches();
+    expect(caches.categories.length).toBe(8);
+    await expect(backend.cleanDevCaches(['unknown'])).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    const cleaned = await backend.cleanDevCaches(['npm_cache']);
+    expect(cleaned.freedBytes).toBeGreaterThan(0);
+
+    const stale = await backend.scanStaleDevDirs();
+    expect(stale.items.length).toBeGreaterThan(0);
+    const removed = await backend.cleanStaleDevDirs([stale.items[0].path]);
+    expect(removed.freedBytes).toBe(stale.items[0].sizeBytes);
+  });
+
+  it('supports disk scan, uninstaller leftovers, and widget snapshot mocks', async () => {
+    const backend = createMockBackend();
+    const drives = await backend.listDrives();
+    expect(drives.length).toBeGreaterThan(0);
+
+    await expect(backend.startDiskScan('\\\\server\\share', 100)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    const scan = await backend.startDiskScan('C:\\', 500);
+    expect(scan.state).toBe('completed');
+    expect(scan.topFolders.length).toBeGreaterThan(0);
+    expect(scan.largeFiles.every((f) => f.sizeBytes >= 500 * 1024 * 1024)).toBe(true);
+
+    const apps = await backend.listInstalledApps();
+    expect(apps.length).toBeGreaterThan(0);
+    const launch = await backend.launchUninstaller(apps[0].id);
+    expect(launch.launched).toBe(true);
+
+    const leftovers = await backend.scanAppLeftovers(apps[0].name, apps[0].publisher);
+    expect(leftovers.length).toBeGreaterThan(0);
+    const cleanRes = await backend.cleanAppLeftovers([
+      { root: leftovers[0].root, folderName: leftovers[0].folderName },
+    ]);
+    expect(cleanRes.freedBytes).toBeGreaterThan(0);
+
+    const widget = await backend.getWidgetSnapshot();
+    expect(widget.memoryUsagePct).toBeGreaterThan(0);
+    expect(widget.netDownBytesPerSec).toBeGreaterThanOrEqual(0);
+  });
 });

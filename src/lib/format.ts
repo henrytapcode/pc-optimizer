@@ -34,10 +34,20 @@ export function normalizeExeName(raw: string): string | null {
   return cleaned.endsWith('.exe') ? cleaned : `${cleaned}.exe`;
 }
 
+export function formatRate(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) {
+    return '0 B/s';
+  }
+  return `${formatBytes(bytesPerSec)}/s`;
+}
+
 export function visibleTabs(modules: ModuleToggles): TabId[] {
   const tabs: TabId[] = [];
   if (modules.ramBoost) tabs.push('ram');
   if (modules.junkCleaner) tabs.push('cleaner');
+  if (modules.devCleaner) tabs.push('dev');
+  if (modules.diskScanner) tabs.push('disk');
+  if (modules.appUninstaller) tabs.push('apps');
   if (modules.startupManager) tabs.push('startup');
   tabs.push('settings');
   return tabs;

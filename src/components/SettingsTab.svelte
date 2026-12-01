@@ -52,6 +52,30 @@
   }
 </script>
 
+{#snippet moduleRow(mod: { key: keyof ModuleToggles; label: string; desc: string })}
+  <div class="flex items-center justify-between gap-2">
+    <div class="min-w-0">
+      <p class="text-[12px] font-medium text-slate-100">{mod.label}</p>
+      <p class="truncate text-[10px] text-slate-400">{mod.desc}</p>
+    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={config.modules[mod.key]}
+      aria-label="Toggle {mod.label}"
+      onclick={() => toggleModule(mod.key)}
+      class="pressable relative h-5 w-9 shrink-0 rounded-full {config.modules[mod.key]
+        ? 'bg-sky-500'
+        : 'bg-slate-700'}"
+    >
+      <span
+        class="block h-3.5 w-3.5 rounded-full bg-white shadow"
+        style="transform: translateX({config.modules[mod.key] ? '18px' : '3px'}); transition: transform 150ms var(--ease-out);"
+      ></span>
+    </button>
+  </div>
+{/snippet}
+
 <div class="space-y-3 p-3.5">
   <section class="rounded-xl border border-white/[0.08] bg-[#131924] p-3">
     <h2 class="text-[12px] font-semibold text-slate-100">Core Modules</h2>
@@ -60,27 +84,7 @@
     </p>
     <div class="mt-2.5 space-y-2">
       {#each CORE_MODULES as mod}
-        <div class="flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <p class="text-[12px] font-medium text-slate-100">{mod.label}</p>
-            <p class="truncate text-[10px] text-slate-400">{mod.desc}</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={config.modules[mod.key]}
-            aria-label="Toggle {mod.label}"
-            onclick={() => toggleModule(mod.key)}
-            class="pressable relative h-5 w-9 shrink-0 rounded-full {config.modules[mod.key]
-              ? 'bg-sky-500'
-              : 'bg-slate-700'}"
-          >
-            <span
-              class="block h-3.5 w-3.5 rounded-full bg-white shadow"
-              style="transform: translateX({config.modules[mod.key] ? '18px' : '3px'}); transition: transform 150ms var(--ease-out);"
-            ></span>
-          </button>
-        </div>
+        {@render moduleRow(mod)}
       {/each}
     </div>
   </section>
@@ -123,22 +127,17 @@
 
   <section class="rounded-xl border border-white/[0.08] bg-[#131924] p-3">
     <div class="flex items-center justify-between">
-      <h2 class="text-[12px] font-semibold text-slate-100">Upcoming Extension Modules</h2>
-      <span class="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
-        Wave 2
+      <h2 class="text-[12px] font-semibold text-slate-100">Extension Modules</h2>
+      <span class="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+        Opt-in
       </span>
     </div>
-    <div class="mt-2 space-y-2">
+    <p class="mt-0.5 text-[11px] text-slate-400">
+      Off by default to stay ultra-light; Mini Widget WebView destroys immediately when off.
+    </p>
+    <div class="mt-2.5 space-y-2">
       {#each WAVE2_MODULES as mod}
-        <div class="flex items-center justify-between gap-2 opacity-75">
-          <div class="min-w-0">
-            <p class="text-[12px] font-medium text-slate-200">{mod.label}</p>
-            <p class="truncate text-[10px] text-slate-400">{mod.desc}</p>
-          </div>
-          <span class="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-            Planned
-          </span>
-        </div>
+        {@render moduleRow(mod)}
       {/each}
     </div>
   </section>

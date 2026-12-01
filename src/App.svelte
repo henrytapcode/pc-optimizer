@@ -1,8 +1,12 @@
 <script lang="ts">
+  import { listen } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
   import Header from './components/Header.svelte';
   import RamTab from './components/RamTab.svelte';
   import CleanerTab from './components/CleanerTab.svelte';
+  import DevCleanerTab from './components/DevCleanerTab.svelte';
+  import DiskScannerTab from './components/DiskScannerTab.svelte';
+  import UninstallerTab from './components/UninstallerTab.svelte';
   import StartupTab from './components/StartupTab.svelte';
   import SettingsTab from './components/SettingsTab.svelte';
   import { api, isTauriRuntime } from './lib/api';
@@ -14,7 +18,9 @@
   let activeTab = $state<TabId>('ram');
   const inTauri = isTauriRuntime();
 
-  const tabs = $derived(config ? visibleTabs(config.modules) : (['ram', 'cleaner', 'startup', 'settings'] as TabId[]));
+  const tabs = $derived(
+    config ? visibleTabs(config.modules) : (['ram', 'cleaner', 'startup', 'settings'] as TabId[]),
+  );
 
   $effect(() => {
     if (!tabs.includes(activeTab)) {
@@ -32,11 +38,30 @@
 
   onMount(() => {
     let active = true;
+    let unlistenConfig: (() => void) | null = null;
+
     (async () => {
       const [cfg, snap] = await Promise.all([api.getConfig(), api.getSystemSnapshot()]);
       if (!active) return;
       config = cfg;
       snapshot = snap;
+
+      if (inTauri) {
+        try {
+          const unlisten = await listen<AppConfig>('config-updated', (event) => {
+            if (active && event.payload) {
+              config = event.payload;
+            }
+          });
+          if (active) {
+            unlistenConfig = unlisten;
+          } else {
+            unlisten();
+          }
+        } catch {
+          // Ignore event listener errors if window closes during setup
+        }
+      }
     })();
 
     const timer = window.setInterval(() => {
@@ -48,6 +73,9 @@
     return () => {
       active = false;
       window.clearInterval(timer);
+      if (unlistenConfig) {
+        unlistenConfig();
+      }
     };
   });
 </script>
@@ -91,6 +119,12 @@
         />
       {:else if activeTab === 'cleaner'}
         <CleanerTab />
+      {:else if activeTab === 'dev'}
+        <DevCleanerTab {config} onUpdateConfig={handleUpdateConfig} />
+      {:else if activeTab === 'disk'}
+        <DiskScannerTab />
+      {:else if activeTab === 'apps'}
+        <UninstallerTab />
       {:else if activeTab === 'startup'}
         <StartupTab />
       {:else}

@@ -94,9 +94,26 @@ impl Default for RamConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
+pub struct DevCleanerConfig {
+    pub project_roots: Vec<String>,
+    pub stale_days_threshold: u16,
+}
+
+impl Default for DevCleanerConfig {
+    fn default() -> Self {
+        Self {
+            project_roots: Vec::new(),
+            stale_days_threshold: 30,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct AppConfig {
     pub modules: ModuleToggles,
     pub ram: RamConfig,
+    pub dev_cleaner: DevCleanerConfig,
     pub lazy_webview_unload_sec: u16,
 }
 
@@ -105,6 +122,7 @@ impl Default for AppConfig {
         Self {
             modules: ModuleToggles::default(),
             ram: RamConfig::default(),
+            dev_cleaner: DevCleanerConfig::default(),
             lazy_webview_unload_sec: 15,
         }
     }
@@ -114,6 +132,8 @@ impl AppConfig {
     pub fn sanitized(mut self) -> Self {
         self.ram.auto_boost_threshold_pct = self.ram.auto_boost_threshold_pct.clamp(60, 95);
         self.lazy_webview_unload_sec = self.lazy_webview_unload_sec.min(300);
+        self.dev_cleaner.stale_days_threshold =
+            self.dev_cleaner.stale_days_threshold.clamp(7, 365);
 
         let mut deduped = BTreeSet::new();
         for entry in self.ram.whitelist {
@@ -123,6 +143,28 @@ impl AppConfig {
             }
         }
         self.ram.whitelist = deduped.into_iter().collect();
+
+        let mut seen_roots = BTreeSet::new();
+        let mut clean_roots = Vec::new();
+        for raw in self.dev_cleaner.project_roots {
+            let trimmed = raw.trim().trim_end_matches(['\\', '/']);
+            if trimmed.is_empty()
+                || trimmed.len() > 260
+                || trimmed.starts_with(r"\\")
+                || trimmed.starts_with("//")
+                || trimmed.chars().any(|c| c.is_control())
+            {
+                continue;
+            }
+            let key = trimmed.to_ascii_lowercase();
+            if seen_roots.insert(key) {
+                clean_roots.push(trimmed.to_string());
+                if clean_roots.len() >= 20 {
+                    break;
+                }
+            }
+        }
+        self.dev_cleaner.project_roots = clean_roots;
         self
     }
 }
@@ -231,4 +273,187 @@ pub struct EcoModeResult {
 pub struct TerminateResult {
     pub pid: u32,
     pub terminated: bool,
+}
+
+// --- Wave 2 DTOs ---
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevCacheCategory {
+    pub id: String,
+    pub name: String,
+    pub path_hint: String,
+    pub size_bytes: u64,
+    pub file_count: u64,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevCacheScanResult {
+    pub categories: Vec<DevCacheCategory>,
+    pub total_bytes: u64,
+    pub total_files: u64,
+    pub scanned_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum DevArtifactKind {
+    NodeModules,
+    Target,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StaleDevDir {
+    pub path: String,
+    pub project_name: String,
+    pub kind: DevArtifactKind,
+    pub size_bytes: u64,
+    pub file_count: u64,
+    pub age_days: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StaleDevScanResult {
+    pub items: Vec<StaleDevDir>,
+    pub total_bytes: u64,
+    pub roots_scanned: u32,
+    pub skipped_roots: Vec<String>,
+    pub scanned_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveInfo {
+    pub root_path: String,
+    pub label: String,
+    pub total_bytes: u64,
+    pub free_bytes: u64,
+    pub used_bytes: u64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum DiskScanState {
+    Idle,
+    Scanning,
+    Completed,
+    Cancelled,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskFolderEntry {
+    pub path: String,
+    pub name: String,
+    pub size_bytes: u64,
+    pub file_count: u64,
+    pub pct_of_scanned: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskFileEntry {
+    pub path: String,
+    pub name: String,
+    pub size_bytes: u64,
+    pub modified_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskScanStatus {
+    pub scan_id: u64,
+    pub state: DiskScanState,
+    pub root_path: String,
+    pub min_large_file_mb: u32,
+    pub scanned_bytes: u64,
+    pub scanned_files: u64,
+    pub scanned_dirs: u64,
+    pub skipped_entries: u64,
+    pub truncated: bool,
+    pub elapsed_ms: u64,
+    pub error: Option<String>,
+    pub top_folders: Vec<DiskFolderEntry>,
+    pub large_files: Vec<DiskFileEntry>,
+}
+
+impl Default for DiskScanStatus {
+    fn default() -> Self {
+        Self {
+            scan_id: 0,
+            state: DiskScanState::Idle,
+            root_path: String::new(),
+            min_large_file_mb: 100,
+            scanned_bytes: 0,
+            scanned_files: 0,
+            scanned_dirs: 0,
+            skipped_entries: 0,
+            truncated: false,
+            elapsed_ms: 0,
+            error: None,
+            top_folders: Vec::new(),
+            large_files: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledApp {
+    pub id: String,
+    pub name: String,
+    pub publisher: String,
+    pub version: String,
+    pub estimated_size_bytes: u64,
+    pub install_location: String,
+    pub install_date: String,
+    pub requires_admin: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchUninstallResult {
+    pub id: String,
+    pub launched: bool,
+    pub used_elevation: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum LeftoverRoot {
+    LocalAppData,
+    RoamingAppData,
+    ProgramData,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftoverItem {
+    pub root: LeftoverRoot,
+    pub folder_name: String,
+    pub full_path: String,
+    pub size_bytes: u64,
+    pub file_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftoverTarget {
+    pub root: LeftoverRoot,
+    pub folder_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetSnapshot {
+    pub memory_usage_pct: u8,
+    pub cpu_usage_pct: f32,
+    pub net_down_bytes_per_sec: u64,
+    pub net_up_bytes_per_sec: u64,
+    pub is_fullscreen: bool,
 }

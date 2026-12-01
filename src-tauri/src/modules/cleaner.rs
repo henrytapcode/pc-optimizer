@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_WALK_DEPTH: usize = 16;
+const MAX_TREE_CLEAN_DEPTH: usize = 64;
 
 pub const ALLOWED_CATEGORY_IDS: &[&str] = &[
     "user_temp",
@@ -31,7 +32,7 @@ struct CategoryRule {
     is_recycle_bin: bool,
 }
 
-fn is_reparse_or_symlink(path: &Path) -> bool {
+pub(crate) fn is_reparse_or_symlink(path: &Path) -> bool {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return true;
     };
@@ -49,6 +50,33 @@ fn is_reparse_or_symlink(path: &Path) -> bool {
     false
 }
 
+pub(crate) fn strip_verbatim_and_reject_unc(path: &Path) -> Option<PathBuf> {
+    let raw = path.to_str()?;
+    if raw
+        .get(..8)
+        .is_some_and(|s| s.eq_ignore_ascii_case(r"\\?\UNC\"))
+    {
+        return None;
+    }
+    if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        if stripped.starts_with(r"\\") || stripped.starts_with("//") {
+            return None;
+        }
+        return Some(PathBuf::from(stripped));
+    }
+    if raw.starts_with(r"\\") || raw.starts_with("//") {
+        return None;
+    }
+    Some(path.to_path_buf())
+}
+
+pub(crate) fn now_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 fn matches_prefix(path: &Path, prefixes: &[&str]) -> bool {
     if prefixes.is_empty() {
         return true;
@@ -60,7 +88,7 @@ fn matches_prefix(path: &Path, prefixes: &[&str]) -> bool {
     prefixes.iter().any(|p| lower.starts_with(p))
 }
 
-fn scan_directory(root: &Path, prefixes: &[&str]) -> (u64, u64) {
+pub(crate) fn scan_directory_depth(root: &Path, prefixes: &[&str], max_depth: usize) -> (u64, u64) {
     if !root.exists() || is_reparse_or_symlink(root) {
         return (0, 0);
     }
@@ -70,7 +98,7 @@ fn scan_directory(root: &Path, prefixes: &[&str]) -> (u64, u64) {
     let mut stack: Vec<(PathBuf, usize)> = vec![(root.to_path_buf(), 0)];
 
     while let Some((dir, depth)) = stack.pop() {
-        if depth > MAX_WALK_DEPTH {
+        if depth > max_depth {
             continue;
         }
         let Ok(entries) = fs::read_dir(&dir) else {
@@ -98,7 +126,11 @@ fn scan_directory(root: &Path, prefixes: &[&str]) -> (u64, u64) {
     (total_bytes, total_files)
 }
 
-fn has_reparse_in_lineage(root: &Path, target: &Path) -> bool {
+pub(crate) fn scan_directory(root: &Path, prefixes: &[&str]) -> (u64, u64) {
+    scan_directory_depth(root, prefixes, MAX_WALK_DEPTH)
+}
+
+pub(crate) fn has_reparse_in_lineage(root: &Path, target: &Path) -> bool {
     if is_reparse_or_symlink(root) {
         return true;
     }
@@ -116,7 +148,7 @@ fn has_reparse_in_lineage(root: &Path, target: &Path) -> bool {
 }
 
 #[cfg(windows)]
-fn safe_delete_non_reparse(path: &Path, is_dir: bool) -> Result<(), ErrorKind> {
+fn delete_handle_checked(path: &Path, is_dir: bool, expect_reparse: bool) -> Result<(), ErrorKind> {
     use std::ffi::c_void;
     use std::mem::{size_of, zeroed};
     use std::os::windows::ffi::OsStrExt;
@@ -162,7 +194,8 @@ fn safe_delete_non_reparse(path: &Path, is_dir: bool) -> Result<(), ErrorKind> {
 
         let mut info: BY_HANDLE_FILE_INFORMATION = zeroed();
         let attr_ok = GetFileInformationByHandle(handle, &mut info) != 0;
-        if !attr_ok || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+        let is_reparse = (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+        if !attr_ok || is_reparse != expect_reparse {
             CloseHandle(handle);
             return Err(ErrorKind::PermissionDenied);
         }
@@ -187,8 +220,13 @@ fn safe_delete_non_reparse(path: &Path, is_dir: bool) -> Result<(), ErrorKind> {
     }
 }
 
+#[cfg(windows)]
+pub(crate) fn safe_delete_non_reparse(path: &Path, is_dir: bool) -> Result<(), ErrorKind> {
+    delete_handle_checked(path, is_dir, false)
+}
+
 #[cfg(not(windows))]
-fn safe_delete_non_reparse(path: &Path, is_dir: bool) -> Result<(), ErrorKind> {
+pub(crate) fn safe_delete_non_reparse(path: &Path, is_dir: bool) -> Result<(), ErrorKind> {
     if is_reparse_or_symlink(path) {
         return Err(ErrorKind::PermissionDenied);
     }
@@ -200,7 +238,35 @@ fn safe_delete_non_reparse(path: &Path, is_dir: bool) -> Result<(), ErrorKind> {
     res.map_err(|e| e.kind())
 }
 
-fn clean_directory(root: &Path, prefixes: &[&str]) -> (u64, u64, u64, bool) {
+#[cfg(windows)]
+fn unlink_reparse_entry(path: &Path, is_dir_link: bool) -> Result<(), ErrorKind> {
+    delete_handle_checked(path, is_dir_link, true)
+}
+
+#[cfg(not(windows))]
+fn unlink_reparse_entry(path: &Path, _is_dir_link: bool) -> Result<(), ErrorKind> {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return Err(ErrorKind::NotFound);
+    };
+    if !meta.file_type().is_symlink() {
+        return Err(ErrorKind::PermissionDenied);
+    }
+    fs::remove_file(path).map_err(|e| e.kind())
+}
+
+#[cfg(windows)]
+fn is_reparse_dir_entry(meta: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
+    (meta.file_attributes() & FILE_ATTRIBUTE_DIRECTORY) != 0
+}
+
+#[cfg(not(windows))]
+fn is_reparse_dir_entry(_meta: &fs::Metadata) -> bool {
+    false
+}
+
+pub(crate) fn clean_directory(root: &Path, prefixes: &[&str]) -> (u64, u64, u64, bool) {
     if !root.exists() || is_reparse_or_symlink(root) {
         return (0, 0, 0, false);
     }
@@ -270,6 +336,102 @@ fn clean_directory(root: &Path, prefixes: &[&str]) -> (u64, u64, u64, bool) {
     (freed_bytes, deleted_files, skipped_files, permission_denied)
 }
 
+/// Safely removes `target_dir` and all of its contents up to depth 64.
+/// Verifies `target_dir` and every ancestor back to `allowed_ancestor` are non-reparse.
+/// Unlinks child junctions/symlinks (e.g. `pnpm` `node_modules`) without ever descending into them.
+pub(crate) fn clean_directory_tree_and_root(
+    allowed_ancestor: &Path,
+    target_dir: &Path,
+) -> (u64, u64, u64, bool) {
+    if !target_dir.exists()
+        || is_reparse_or_symlink(target_dir)
+        || has_reparse_in_lineage(allowed_ancestor, target_dir)
+    {
+        return (0, 0, 1, false);
+    }
+
+    let mut freed_bytes = 0u64;
+    let mut deleted_files = 0u64;
+    let mut skipped_files = 0u64;
+    let mut permission_denied = false;
+
+    let mut stack: Vec<(PathBuf, usize)> = vec![(target_dir.to_path_buf(), 0)];
+    let mut subdirs_to_prune: Vec<PathBuf> = Vec::new();
+
+    while let Some((dir, depth)) = stack.pop() {
+        if depth > MAX_TREE_CLEAN_DEPTH || has_reparse_in_lineage(target_dir, &dir) {
+            continue;
+        }
+        let entries = match fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(e) => {
+                if e.kind() == ErrorKind::PermissionDenied {
+                    permission_denied = true;
+                }
+                continue;
+            }
+        };
+
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                skipped_files = skipped_files.saturating_add(1);
+                continue;
+            };
+            if is_reparse_or_symlink(&path) {
+                // Never traverse into child symlinks/junctions; unlink only the link entry itself.
+                let is_dir_link = is_reparse_dir_entry(&meta);
+                match unlink_reparse_entry(&path, is_dir_link) {
+                    Ok(()) => {
+                        deleted_files = deleted_files.saturating_add(1);
+                    }
+                    Err(kind) => {
+                        if kind == ErrorKind::PermissionDenied {
+                            permission_denied = true;
+                        }
+                        skipped_files = skipped_files.saturating_add(1);
+                    }
+                }
+                continue;
+            }
+
+            if meta.is_dir() {
+                subdirs_to_prune.push(path.clone());
+                stack.push((path, depth + 1));
+            } else if meta.is_file() {
+                let len = meta.len();
+                match safe_delete_non_reparse(&path, false) {
+                    Ok(()) => {
+                        freed_bytes = freed_bytes.saturating_add(len);
+                        deleted_files = deleted_files.saturating_add(1);
+                    }
+                    Err(kind) => {
+                        if kind == ErrorKind::PermissionDenied {
+                            permission_denied = true;
+                        }
+                        skipped_files = skipped_files.saturating_add(1);
+                    }
+                }
+            }
+        }
+    }
+
+    for dir in subdirs_to_prune.into_iter().rev() {
+        if !has_reparse_in_lineage(target_dir, &dir) {
+            let _ = safe_delete_non_reparse(&dir, true);
+        }
+    }
+    if !has_reparse_in_lineage(allowed_ancestor, target_dir) {
+        if let Err(kind) = safe_delete_non_reparse(target_dir, true) {
+            if kind == ErrorKind::PermissionDenied {
+                permission_denied = true;
+            }
+        }
+    }
+
+    (freed_bytes, deleted_files, skipped_files, permission_denied)
+}
+
 fn collect_chromium_cache_dirs(user_data_dir: PathBuf) -> Vec<PathBuf> {
     let mut dirs_out = Vec::new();
     if !user_data_dir.is_dir() || is_reparse_or_symlink(&user_data_dir) {
@@ -326,7 +488,7 @@ fn collect_firefox_cache_dirs(profiles_dir: PathBuf) -> Vec<PathBuf> {
 }
 
 #[cfg(windows)]
-fn resolve_windows_dir() -> PathBuf {
+pub(crate) fn windows_dir_path() -> PathBuf {
     use windows_sys::Win32::System::SystemInformation::GetWindowsDirectoryW;
     let mut buf = [0u16; 260];
     let len = unsafe { GetWindowsDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
@@ -338,13 +500,13 @@ fn resolve_windows_dir() -> PathBuf {
 }
 
 #[cfg(not(windows))]
-fn resolve_windows_dir() -> PathBuf {
+pub(crate) fn windows_dir_path() -> PathBuf {
     PathBuf::from(r"C:\Windows")
 }
 
 fn build_rules() -> Vec<CategoryRule> {
     let local_app_data = dirs::data_local_dir();
-    let system_root = resolve_windows_dir();
+    let system_root = windows_dir_path();
     let local_paths = |rels: &[&str]| -> Vec<PathBuf> {
         match &local_app_data {
             Some(base) => rels.iter().map(|r| base.join(r)).collect(),
@@ -666,5 +828,42 @@ mod tests {
         assert!(!dir.join("thumbcache_256.db").exists());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn strip_verbatim_handles_local_and_rejects_unc() {
+        assert_eq!(
+            strip_verbatim_and_reject_unc(Path::new(r"\\?\D:\Proj\app")),
+            Some(PathBuf::from(r"D:\Proj\app"))
+        );
+        assert_eq!(
+            strip_verbatim_and_reject_unc(Path::new(r"D:\Proj\app")),
+            Some(PathBuf::from(r"D:\Proj\app"))
+        );
+        assert_eq!(
+            strip_verbatim_and_reject_unc(Path::new(r"\\?\D:\Đồ án\app")),
+            Some(PathBuf::from(r"D:\Đồ án\app"))
+        );
+        assert!(strip_verbatim_and_reject_unc(Path::new(r"\\?\UNC\server\share")).is_none());
+        assert!(strip_verbatim_and_reject_unc(Path::new(r"\\server\share")).is_none());
+    }
+
+    #[test]
+    fn clean_directory_tree_removes_nested_files_and_target_root() {
+        let ancestor = temp_test_dir("tree");
+        let target = ancestor.join("node_modules");
+        let nested = target.join("a").join("b").join("c");
+        fs::create_dir_all(&nested).expect("create nested");
+        fs::write(nested.join("index.js"), [7u8; 2048]).expect("write file");
+
+        let (freed, deleted, skipped, denied) = clean_directory_tree_and_root(&ancestor, &target);
+        assert_eq!(freed, 2048);
+        assert_eq!(deleted, 1);
+        assert_eq!(skipped, 0);
+        assert!(!denied);
+        assert!(!target.exists());
+        assert!(ancestor.exists());
+
+        let _ = fs::remove_dir_all(&ancestor);
     }
 }
