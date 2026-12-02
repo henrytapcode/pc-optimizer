@@ -1,3 +1,4 @@
+pub mod autostart;
 pub mod cleaner;
 pub mod dev_cleaner;
 pub mod disk_scanner;

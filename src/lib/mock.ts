@@ -1,5 +1,6 @@
 import type {
   AppConfig,
+  AutostartStatus,
   BoostResult,
   CleanResult,
   DevCacheCategory,
@@ -29,6 +30,12 @@ const KB = 1024;
 const PROTECTED_NAMES = new Set(['explorer.exe', 'dwm.exe', 'lsass.exe', 'csrss.exe']);
 
 export function createMockBackend() {
+  let autostartStatus: AutostartStatus = {
+    launchAtStartup: false,
+    elevatedTaskEnabled: false,
+    isElevated: false,
+  };
+
   let config: AppConfig = {
     modules: {
       ramBoost: true,
@@ -780,6 +787,30 @@ export function createMockBackend() {
         netUpBytesPerSec: Math.round((45 + Math.random() * 240) * KB),
         isFullscreen: false,
       };
+    },
+
+    async getAutostartStatus(): Promise<AutostartStatus> {
+      return { ...autostartStatus };
+    },
+
+    async setLaunchAtStartup(enabled: boolean): Promise<AutostartStatus> {
+      autostartStatus = { ...autostartStatus, launchAtStartup: enabled };
+      return { ...autostartStatus };
+    },
+
+    async setElevatedStartupTask(enabled: boolean): Promise<AutostartStatus> {
+      autostartStatus = {
+        ...autostartStatus,
+        elevatedTaskEnabled: enabled,
+        launchAtStartup: enabled ? false : autostartStatus.launchAtStartup,
+      };
+      return { ...autostartStatus };
+    },
+
+    async relaunchAsAdmin(_minimized = false): Promise<boolean> {
+      if (autostartStatus.isElevated) return false;
+      autostartStatus = { ...autostartStatus, isElevated: true };
+      return true;
     },
   };
 }

@@ -227,4 +227,10 @@ export interface WidgetSnapshot {
   isFullscreen: boolean;
 }
 
+export interface AutostartStatus {
+  launchAtStartup: boolean;
+  elevatedTaskEnabled: boolean;
+  isElevated: boolean;
+}
+
 export type TabId = 'ram' | 'cleaner' | 'dev' | 'disk' | 'apps' | 'startup' | 'settings';

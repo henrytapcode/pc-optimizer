@@ -458,3 +458,11 @@ pub struct WidgetSnapshot {
     pub net_up_bytes_per_sec: u64,
     pub is_fullscreen: bool,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AutostartStatus {
+    pub launch_at_startup: bool,
+    pub elevated_task_enabled: bool,
+    pub is_elevated: bool,
+}

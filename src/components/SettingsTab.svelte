@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { isTauriRuntime } from '../lib/api';
-  import type { AppConfig, ModuleToggles } from '../lib/types';
+  import { api, extractErrorMessage, isTauriRuntime } from '../lib/api';
+  import type { AppConfig, AutostartStatus, ModuleToggles } from '../lib/types';
 
   interface Props {
     config: AppConfig;
@@ -8,6 +8,26 @@
   }
 
   let { config, onUpdateConfig }: Props = $props();
+
+  let autostart = $state<AutostartStatus | null>(null);
+  let autostartBusy = $state(false);
+  let autostartNotice = $state<string | null>(null);
+  let autostartError = $state<string | null>(null);
+
+  $effect(() => {
+    let active = true;
+    api
+      .getAutostartStatus()
+      .then((status) => {
+        if (active) autostart = status;
+      })
+      .catch((err) => {
+        if (active) autostartError = extractErrorMessage(err);
+      });
+    return () => {
+      active = false;
+    };
+  });
 
   const CORE_MODULES: { key: keyof ModuleToggles; label: string; desc: string }[] = [
     { key: 'ramBoost', label: 'RAM Boost', desc: 'WorkingSet trim, Standby purge & whitelist' },
@@ -49,6 +69,60 @@
       ...config,
       ram: { ...config.ram, autoBoostThresholdPct: value },
     });
+  }
+
+  async function toggleLaunchAtStartup() {
+    if (!autostart || autostartBusy) return;
+    autostartBusy = true;
+    autostartError = null;
+    autostartNotice = null;
+    try {
+      autostart = await api.setLaunchAtStartup(!autostart.launchAtStartup);
+      autostartNotice = autostart.launchAtStartup
+        ? 'Registered HKCU startup (--minimized).'
+        : 'Removed from Windows startup.';
+    } catch (err) {
+      autostartError = extractErrorMessage(err);
+    } finally {
+      autostartBusy = false;
+    }
+  }
+
+  async function toggleElevatedTask() {
+    if (!autostart || autostartBusy) return;
+    autostartBusy = true;
+    autostartError = null;
+    autostartNotice = null;
+    try {
+      autostart = await api.setElevatedStartupTask(!autostart.elevatedTaskEnabled);
+      autostartNotice = autostart.elevatedTaskEnabled
+        ? 'Elevated Scheduled Task enabled (no UAC on login).'
+        : 'Elevated Scheduled Task removed.';
+    } catch (err) {
+      autostartError = extractErrorMessage(err);
+    } finally {
+      autostartBusy = false;
+    }
+  }
+
+  async function handleRelaunchAdmin() {
+    if (autostartBusy) return;
+    autostartBusy = true;
+    autostartError = null;
+    autostartNotice = null;
+    try {
+      const relaunched = await api.relaunchAsAdmin(false);
+      if (relaunched) {
+        autostart = await api.getAutostartStatus();
+        autostartNotice = isTauriRuntime()
+          ? 'Launching elevated instance...'
+          : 'Simulated Administrator relaunch (Mock Mode).';
+      }
+    } catch (err) {
+      autostartError = extractErrorMessage(err);
+    } finally {
+      autostartBusy = false;
+    }
   }
 </script>
 
@@ -140,6 +214,92 @@
         {@render moduleRow(mod)}
       {/each}
     </div>
+  </section>
+
+  <section class="rounded-xl border border-white/[0.08] bg-[#131924] p-3">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="text-[12px] font-semibold text-slate-100">Startup &amp; Elevation</h2>
+      {#if autostart}
+        <span
+          class="rounded px-1.5 py-0.5 text-[10px] font-medium {autostart.isElevated
+            ? 'bg-emerald-500/15 text-emerald-300'
+            : 'bg-amber-500/15 text-amber-300'}"
+        >
+          {autostart.isElevated ? 'Administrator' : 'Standard User'}
+        </span>
+      {/if}
+    </div>
+    <p class="mt-0.5 text-[11px] text-slate-400">
+      Start silently in tray (`--minimized`) or elevate for Standby RAM &amp; system junk cleanup.
+    </p>
+
+    {#if autostart}
+      <div class="mt-2.5 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-[12px] font-medium text-slate-100">Launch at Windows startup</p>
+            <p class="truncate text-[10px] text-slate-400">HKCU Run key with --minimized (no UAC)</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            disabled={autostartBusy}
+            aria-checked={autostart.launchAtStartup}
+            aria-label="Toggle Launch at Windows startup"
+            onclick={toggleLaunchAtStartup}
+            class="pressable relative h-5 w-9 shrink-0 rounded-full disabled:opacity-50 {autostart.launchAtStartup
+              ? 'bg-sky-500'
+              : 'bg-slate-700'}"
+          >
+            <span
+              class="block h-3.5 w-3.5 rounded-full bg-white shadow"
+              style="transform: translateX({autostart.launchAtStartup ? '18px' : '3px'}); transition: transform 150ms var(--ease-out);"
+            ></span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-[12px] font-medium text-slate-100">Auto-elevate on login</p>
+            <p class="truncate text-[10px] text-slate-400">Scheduled Task (\PcOptimizerAutoStart, skips UAC)</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            disabled={autostartBusy}
+            aria-checked={autostart.elevatedTaskEnabled}
+            aria-label="Toggle Auto-elevate on login"
+            onclick={toggleElevatedTask}
+            class="pressable relative h-5 w-9 shrink-0 rounded-full disabled:opacity-50 {autostart.elevatedTaskEnabled
+              ? 'bg-sky-500'
+              : 'bg-slate-700'}"
+          >
+            <span
+              class="block h-3.5 w-3.5 rounded-full bg-white shadow"
+              style="transform: translateX({autostart.elevatedTaskEnabled ? '18px' : '3px'}); transition: transform 150ms var(--ease-out);"
+            ></span>
+          </button>
+        </div>
+
+        {#if !autostart.isElevated}
+          <button
+            type="button"
+            disabled={autostartBusy}
+            onclick={handleRelaunchAdmin}
+            class="pressable mt-1 w-full rounded-lg border border-amber-400/30 bg-amber-500/15 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+          >
+            {autostartBusy ? 'Working...' : 'Restart as Administrator'}
+          </button>
+        {/if}
+      </div>
+    {/if}
+
+    {#if autostartNotice}
+      <p class="mt-2 text-[10px] text-emerald-300">{autostartNotice}</p>
+    {/if}
+    {#if autostartError}
+      <p class="mt-2 text-[10px] text-rose-300">{autostartError}</p>
+    {/if}
   </section>
 
   <p class="pb-1 text-center text-[10px] text-slate-500">

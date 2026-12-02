@@ -4,10 +4,10 @@ mod modules;
 mod tray;
 
 use crate::models::{
-    AppConfig, AppError, BoostResult, CleanResult, DevCacheScanResult, DiskScanStatus, DriveInfo,
-    EcoModeResult, InstalledApp, JunkScanResult, LaunchUninstallResult, LeftoverItem,
-    LeftoverTarget, ProcessInfo, StaleDevScanResult, StartupItem, SystemSnapshot, TerminateResult,
-    WidgetSnapshot,
+    AppConfig, AppError, AutostartStatus, BoostResult, CleanResult, DevCacheScanResult,
+    DiskScanStatus, DriveInfo, EcoModeResult, InstalledApp, JunkScanResult, LaunchUninstallResult,
+    LeftoverItem, LeftoverTarget, ProcessInfo, StaleDevScanResult, StartupItem, SystemSnapshot,
+    TerminateResult, WidgetSnapshot,
 };
 use crate::tray::{AppState, EXPLICIT_QUIT};
 use std::sync::atomic::Ordering;
@@ -171,6 +171,31 @@ fn get_widget_snapshot() -> WidgetSnapshot {
     modules::network::get_widget_snapshot()
 }
 
+#[tauri::command]
+fn get_autostart_status() -> AutostartStatus {
+    modules::autostart::get_autostart_status()
+}
+
+#[tauri::command]
+fn set_launch_at_startup(enabled: bool) -> Result<AutostartStatus, AppError> {
+    modules::autostart::set_launch_at_startup(enabled)
+}
+
+#[tauri::command]
+fn set_elevated_startup_task(enabled: bool) -> Result<AutostartStatus, AppError> {
+    modules::autostart::set_elevated_startup_task(enabled)
+}
+
+#[tauri::command]
+fn relaunch_as_admin(app: AppHandle, minimized: Option<bool>) -> Result<bool, AppError> {
+    let relaunched = modules::autostart::relaunch_as_admin(minimized.unwrap_or(false))?;
+    if relaunched {
+        EXPLICIT_QUIT.store(true, Ordering::SeqCst);
+        app.exit(0);
+    }
+    Ok(relaunched)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_config = config::load_config();
@@ -206,6 +231,10 @@ pub fn run() {
             scan_app_leftovers,
             clean_app_leftovers,
             get_widget_snapshot,
+            get_autostart_status,
+            set_launch_at_startup,
+            set_elevated_startup_task,
+            relaunch_as_admin,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

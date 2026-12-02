@@ -3,6 +3,7 @@ import { createMockBackend } from './mock';
 import type {
   AppConfig,
   AppError,
+  AutostartStatus,
   BoostResult,
   CleanResult,
   DevCacheScanResult,
@@ -186,5 +187,29 @@ export const api = {
     return isTauriRuntime()
       ? invoke<WidgetSnapshot>('get_widget_snapshot')
       : mock.getWidgetSnapshot();
+  },
+
+  getAutostartStatus(): Promise<AutostartStatus> {
+    return isTauriRuntime()
+      ? invoke<AutostartStatus>('get_autostart_status')
+      : mock.getAutostartStatus();
+  },
+
+  setLaunchAtStartup(enabled: boolean): Promise<AutostartStatus> {
+    return isTauriRuntime()
+      ? invoke<AutostartStatus>('set_launch_at_startup', { enabled })
+      : mock.setLaunchAtStartup(enabled);
+  },
+
+  setElevatedStartupTask(enabled: boolean): Promise<AutostartStatus> {
+    return isTauriRuntime()
+      ? invoke<AutostartStatus>('set_elevated_startup_task', { enabled })
+      : mock.setElevatedStartupTask(enabled);
+  },
+
+  relaunchAsAdmin(minimized = false): Promise<boolean> {
+    return isTauriRuntime()
+      ? invoke<boolean>('relaunch_as_admin', { minimized })
+      : mock.relaunchAsAdmin(minimized);
   },
 };

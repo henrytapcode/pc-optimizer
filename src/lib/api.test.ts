@@ -111,4 +111,27 @@ describe('mock backend contract parity', () => {
     expect(widget.memoryUsagePct).toBeGreaterThan(0);
     expect(widget.netDownBytesPerSec).toBeGreaterThanOrEqual(0);
   });
+
+  it('supports Windows startup, elevated task, and admin relaunch mocks', async () => {
+    const backend = createMockBackend();
+    const initial = await backend.getAutostartStatus();
+    expect(initial).toEqual({
+      launchAtStartup: false,
+      elevatedTaskEnabled: false,
+      isElevated: false,
+    });
+
+    const withRun = await backend.setLaunchAtStartup(true);
+    expect(withRun.launchAtStartup).toBe(true);
+
+    // Enabling elevated task clears non-elevated HKCU Run entry to avoid duplicate launch.
+    const withTask = await backend.setElevatedStartupTask(true);
+    expect(withTask.elevatedTaskEnabled).toBe(true);
+    expect(withTask.launchAtStartup).toBe(false);
+
+    const relaunched = await backend.relaunchAsAdmin(false);
+    expect(relaunched).toBe(true);
+    const secondRelaunch = await backend.relaunchAsAdmin(false);
+    expect(secondRelaunch).toBe(false);
+  });
 });
