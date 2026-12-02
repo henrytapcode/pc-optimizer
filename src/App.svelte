@@ -9,13 +9,24 @@
   import UninstallerTab from './components/UninstallerTab.svelte';
   import StartupTab from './components/StartupTab.svelte';
   import SettingsTab from './components/SettingsTab.svelte';
+  import MiniWidget from './components/MiniWidget.svelte';
   import { api, isTauriRuntime } from './lib/api';
   import { visibleTabs } from './lib/format';
+  import {
+    applyTheme,
+    nextThemePreference,
+    readThemePreference,
+    saveThemePreference,
+    subscribeThemeChanges,
+    type ThemePreference,
+  } from './lib/theme';
   import type { AppConfig, SystemSnapshot, TabId } from './lib/types';
 
   let config = $state<AppConfig | null>(null);
   let snapshot = $state<SystemSnapshot | null>(null);
   let activeTab = $state<TabId>('ram');
+  let themePref = $state<ThemePreference>(readThemePreference());
+  let previewShowWidget = $state(false);
   const inTauri = isTauriRuntime();
 
   const tabs = $derived(
@@ -28,6 +39,17 @@
     }
   });
 
+  function handleCycleTheme() {
+    const next = nextThemePreference(themePref);
+    themePref = next;
+    saveThemePreference(next);
+  }
+
+  function handleSelectTheme(pref: ThemePreference) {
+    themePref = pref;
+    saveThemePreference(pref);
+  }
+
   async function refreshSnapshot() {
     snapshot = await api.getSystemSnapshot();
   }
@@ -37,6 +59,11 @@
   }
 
   onMount(() => {
+    applyTheme(themePref);
+    const unsubscribeTheme = subscribeThemeChanges((pref) => {
+      themePref = pref;
+    });
+
     let active = true;
     let unlistenConfig: (() => void) | null = null;
 
@@ -73,6 +100,7 @@
     return () => {
       active = false;
       window.clearInterval(timer);
+      unsubscribeTheme();
       if (unlistenConfig) {
         unlistenConfig();
       }
@@ -83,31 +111,63 @@
 <div
   class={inTauri
     ? 'h-full w-full'
-    : 'flex min-h-full w-full flex-col items-center justify-center bg-[#06090f] p-4'}
+    : 'flex min-h-full w-full flex-col items-center justify-center gap-3 p-0 sm:p-4'}
+  style={inTauri ? undefined : 'background: var(--win-backdrop);'}
 >
   {#if !inTauri}
-    <div class="mb-2.5 flex items-center gap-2 text-[11px] text-slate-400">
-      <span class="h-2 w-2 rounded-full bg-sky-400"></span>
-      <span>PC Optimizer Flyout Preview (380 × 600 · Mock Win32 Bridge)</span>
+    <div class="flex w-full max-w-[380px] flex-wrap items-center justify-between gap-2 px-2 pt-2 text-[11px] sm:px-0 sm:pt-0" style="color: var(--win-text-secondary);">
+      <span class="font-medium">Windows 11 Tray Flyout · 380 × 600</span>
+      <div class="flex items-center gap-1.5">
+        <div class="win-segmented text-[10px]">
+          {#each (['system', 'light', 'dark'] as const) as opt}
+            <button
+              type="button"
+              onclick={() => handleSelectTheme(opt)}
+              data-active={themePref === opt ? 'true' : 'false'}
+              class="win-segment px-2 py-0.5 capitalize"
+            >
+              {opt}
+            </button>
+          {/each}
+        </div>
+        <button
+          type="button"
+          onclick={() => (previewShowWidget = !previewShowWidget)}
+          class="win-btn px-2 py-0.5 text-[10px]"
+        >
+          {previewShowWidget ? 'Hide Pill' : 'Pill'}
+        </button>
+      </div>
     </div>
+
+    {#if previewShowWidget}
+      <div class="h-[36px] w-[248px]">
+        <MiniWidget embedded />
+      </div>
+    {/if}
   {/if}
 
   <main
-    class="flex flex-col overflow-hidden bg-[#0c1017] text-slate-100 {inTauri
+    class="flex flex-col overflow-hidden {inTauri
       ? 'h-full w-full'
-      : 'h-[600px] w-full max-w-[380px] rounded-2xl border border-white/[0.12] shadow-2xl shadow-black/70'}"
+      : 'h-[600px] w-full max-w-[380px] rounded-[10px]'}"
+    style="background: var(--win-bg); color: var(--win-text); {inTauri
+      ? ''
+      : 'border: 1px solid var(--win-stroke); box-shadow: var(--win-shadow-window);'}"
   >
     <Header
       {snapshot}
       {tabs}
       {activeTab}
+      {themePref}
       onSelectTab={(tab) => (activeTab = tab)}
+      onCycleTheme={handleCycleTheme}
       onHide={() => api.hideFlyoutWindow()}
     />
 
     <div class="thin-scroll min-h-0 flex-1 overflow-y-auto">
       {#if !config}
-        <div class="flex h-full items-center justify-center text-[12px] text-slate-400">
+        <div class="flex h-full items-center justify-center text-[12px]" style="color: var(--win-text-secondary);">
           Loading PC Optimizer...
         </div>
       {:else if activeTab === 'ram'}
@@ -128,7 +188,12 @@
       {:else if activeTab === 'startup'}
         <StartupTab />
       {:else}
-        <SettingsTab {config} onUpdateConfig={handleUpdateConfig} />
+        <SettingsTab
+          {config}
+          {themePref}
+          onSelectTheme={handleSelectTheme}
+          onUpdateConfig={handleUpdateConfig}
+        />
       {/if}
     </div>
   </main>

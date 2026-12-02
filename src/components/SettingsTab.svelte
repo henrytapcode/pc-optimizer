@@ -1,13 +1,17 @@
 <script lang="ts">
+  import ToggleSwitch from './ToggleSwitch.svelte';
   import { api, extractErrorMessage, isTauriRuntime } from '../lib/api';
+  import type { ThemePreference } from '../lib/theme';
   import type { AppConfig, AutostartStatus, ModuleToggles } from '../lib/types';
 
   interface Props {
     config: AppConfig;
+    themePref: ThemePreference;
+    onSelectTheme: (pref: ThemePreference) => void;
     onUpdateConfig: (next: AppConfig) => Promise<void>;
   }
 
-  let { config, onUpdateConfig }: Props = $props();
+  let { config, themePref, onSelectTheme, onUpdateConfig }: Props = $props();
 
   let autostart = $state<AutostartStatus | null>(null);
   let autostartBusy = $state(false);
@@ -127,182 +131,182 @@
 </script>
 
 {#snippet moduleRow(mod: { key: keyof ModuleToggles; label: string; desc: string })}
-  <div class="flex items-center justify-between gap-2">
+  <div class="flex items-center justify-between gap-3 px-3 py-2.5">
     <div class="min-w-0">
-      <p class="text-[12px] font-medium text-slate-100">{mod.label}</p>
-      <p class="truncate text-[10px] text-slate-400">{mod.desc}</p>
+      <p class="text-[12px] font-medium" style="color: var(--win-text);">{mod.label}</p>
+      <p class="truncate text-[11px]" style="color: var(--win-text-tertiary);">{mod.desc}</p>
     </div>
-    <button
-      type="button"
-      role="switch"
-      aria-checked={config.modules[mod.key]}
-      aria-label="Toggle {mod.label}"
-      onclick={() => toggleModule(mod.key)}
-      class="pressable relative h-5 w-9 shrink-0 rounded-full {config.modules[mod.key]
-        ? 'bg-sky-500'
-        : 'bg-slate-700'}"
-    >
-      <span
-        class="block h-3.5 w-3.5 rounded-full bg-white shadow"
-        style="transform: translateX({config.modules[mod.key] ? '18px' : '3px'}); transition: transform 150ms var(--ease-out);"
-      ></span>
-    </button>
+    <ToggleSwitch
+      checked={config.modules[mod.key]}
+      ariaLabel="Toggle {mod.label}"
+      onToggle={() => toggleModule(mod.key)}
+    />
   </div>
 {/snippet}
 
-<div class="space-y-3 p-3.5">
-  <section class="rounded-xl border border-white/[0.08] bg-[#131924] p-3">
-    <h2 class="text-[12px] font-semibold text-slate-100">Core Modules</h2>
-    <p class="mt-0.5 text-[11px] text-slate-400">
-      Enable only what you use; disabled tabs stay hidden.
-    </p>
-    <div class="mt-2.5 space-y-2">
+<div class="space-y-4 p-3.5">
+  <section>
+    <h2 class="win-section-title mb-1.5 px-0.5">Appearance</h2>
+    <div class="win-list">
+      <div class="flex items-center justify-between gap-3 px-3 py-2.5">
+        <div class="min-w-0">
+          <p class="text-[12px] font-medium" style="color: var(--win-text);">App theme</p>
+          <p class="text-[11px]" style="color: var(--win-text-tertiary);">
+            Follow Windows Light/Dark or pick one
+          </p>
+        </div>
+        <div class="win-segmented shrink-0 text-[11px]">
+          {#each (['system', 'light', 'dark'] as const) as opt}
+            <button
+              type="button"
+              onclick={() => onSelectTheme(opt)}
+              data-active={themePref === opt ? 'true' : 'false'}
+              class="win-segment px-2 py-1 capitalize"
+            >
+              {opt}
+            </button>
+          {/each}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="mb-1.5 flex items-center justify-between px-0.5">
+      <h2 class="win-section-title">Startup &amp; Elevation</h2>
+      {#if autostart}
+        <span
+          class="rounded px-1.5 py-0.5 text-[10px] font-medium"
+          style={autostart.isElevated
+            ? 'background: var(--win-success-bg); color: var(--win-success-text);'
+            : 'background: var(--win-caution-bg); color: var(--win-caution-text);'}
+        >
+          {autostart.isElevated ? 'Administrator' : 'Standard User'}
+        </span>
+      {/if}
+    </div>
+
+    <div class="win-list">
+      {#if autostart}
+        <div class="flex items-center justify-between gap-3 px-3 py-2.5">
+          <div class="min-w-0">
+            <p class="text-[12px] font-medium" style="color: var(--win-text);">Launch at Windows startup</p>
+            <p class="truncate text-[11px]" style="color: var(--win-text-tertiary);">
+              HKCU Run key with --minimized (no UAC)
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={autostart.launchAtStartup}
+            disabled={autostartBusy}
+            ariaLabel="Toggle Launch at Windows startup"
+            onToggle={toggleLaunchAtStartup}
+          />
+        </div>
+
+        <div class="flex items-center justify-between gap-3 px-3 py-2.5">
+          <div class="min-w-0">
+            <p class="text-[12px] font-medium" style="color: var(--win-text);">Auto-elevate on login</p>
+            <p class="truncate text-[11px]" style="color: var(--win-text-tertiary);">
+              Scheduled Task (\PcOptimizerAutoStart, skips UAC)
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={autostart.elevatedTaskEnabled}
+            disabled={autostartBusy}
+            ariaLabel="Toggle Auto-elevate on login"
+            onToggle={toggleElevatedTask}
+          />
+        </div>
+
+        {#if !autostart.isElevated}
+          <div class="px-3 py-2.5">
+            <button
+              type="button"
+              disabled={autostartBusy}
+              onclick={handleRelaunchAdmin}
+              class="win-btn w-full py-1.5 text-[12px]"
+            >
+              {autostartBusy ? 'Working...' : 'Restart as Administrator'}
+            </button>
+          </div>
+        {/if}
+      {/if}
+    </div>
+
+    {#if autostartNotice}
+      <p class="win-infobar-success mt-2 px-3 py-1.5 text-[11px]">{autostartNotice}</p>
+    {/if}
+    {#if autostartError}
+      <p class="win-infobar-danger mt-2 px-3 py-1.5 text-[11px]">{autostartError}</p>
+    {/if}
+  </section>
+
+  <section>
+    <h2 class="win-section-title mb-1.5 px-0.5">Memory hygiene</h2>
+    <div class="win-list">
+      <div class="px-3 py-2.5">
+        <p class="text-[12px] font-medium" style="color: var(--win-text);">
+          Unload WebView2 when hidden
+        </p>
+        <p class="mt-0.5 text-[11px]" style="color: var(--win-text-tertiary);">
+          Destroys UI process after idle timeout to keep tray RAM under 10 MB
+        </p>
+        <div class="win-segmented win-segmented-fill mt-2 text-[11px]">
+          {#each UNLOAD_OPTIONS as opt}
+            <button
+              type="button"
+              onclick={() => setUnloadDelay(opt.sec)}
+              data-active={config.lazyWebviewUnloadSec === opt.sec ? 'true' : 'false'}
+              class="win-segment py-1"
+            >
+              {opt.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      <div class="px-3 py-2.5">
+        <div class="flex items-center justify-between text-[12px]">
+          <span class="font-medium" style="color: var(--win-text);">Auto-Boost threshold</span>
+          <span class="tabular-nums font-semibold" style="color: var(--win-accent-soft);">
+            {config.ram.autoBoostThresholdPct}%
+          </span>
+        </div>
+        <input
+          type="range"
+          min="60"
+          max="95"
+          step="1"
+          value={config.ram.autoBoostThresholdPct}
+          onchange={(e) => setThreshold(Number((e.currentTarget as HTMLInputElement).value))}
+          class="win-range mt-2 w-full"
+        />
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="win-section-title mb-1.5 px-0.5">Core modules</h2>
+    <div class="win-list">
       {#each CORE_MODULES as mod}
         {@render moduleRow(mod)}
       {/each}
     </div>
   </section>
 
-  <section class="rounded-xl border border-white/[0.08] bg-[#131924] p-3">
-    <h2 class="text-[12px] font-semibold text-slate-100">Lazy WebView Memory Hygiene</h2>
-    <p class="mt-0.5 text-[11px] text-slate-400">
-      Destroy WebView2 after hiding to drop tray RAM under 10 MB.
-    </p>
-    <div class="mt-2 grid grid-cols-5 gap-1">
-      {#each UNLOAD_OPTIONS as opt}
-        <button
-          type="button"
-          onclick={() => setUnloadDelay(opt.sec)}
-          class="pressable rounded-md border py-1.5 text-[11px] font-medium {config.lazyWebviewUnloadSec === opt.sec
-            ? 'border-sky-400/40 bg-sky-500/20 text-sky-300'
-            : 'border-white/[0.08] bg-[#0b0f17] text-slate-400 hover:text-slate-200'}"
-        >
-          {opt.label}
-        </button>
-      {/each}
+  <section>
+    <div class="mb-1.5 flex items-center justify-between px-0.5">
+      <h2 class="win-section-title">Extension modules</h2>
+      <span class="text-[11px]" style="color: var(--win-text-tertiary);">Opt-in</span>
     </div>
-
-    <div class="mt-3 border-t border-white/[0.06] pt-2.5">
-      <div class="flex items-center justify-between text-[11px]">
-        <span class="text-slate-300">Auto-Boost Threshold</span>
-        <span class="tabular-nums font-semibold text-sky-300">{config.ram.autoBoostThresholdPct}%</span>
-      </div>
-      <input
-        type="range"
-        min="60"
-        max="95"
-        step="1"
-        value={config.ram.autoBoostThresholdPct}
-        onchange={(e) => setThreshold(Number((e.currentTarget as HTMLInputElement).value))}
-        class="mt-1.5 w-full accent-sky-400"
-      />
-    </div>
-  </section>
-
-  <section class="rounded-xl border border-white/[0.08] bg-[#131924] p-3">
-    <div class="flex items-center justify-between">
-      <h2 class="text-[12px] font-semibold text-slate-100">Extension Modules</h2>
-      <span class="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
-        Opt-in
-      </span>
-    </div>
-    <p class="mt-0.5 text-[11px] text-slate-400">
-      Off by default to stay ultra-light; Mini Widget WebView destroys immediately when off.
-    </p>
-    <div class="mt-2.5 space-y-2">
+    <div class="win-list">
       {#each WAVE2_MODULES as mod}
         {@render moduleRow(mod)}
       {/each}
     </div>
   </section>
 
-  <section class="rounded-xl border border-white/[0.08] bg-[#131924] p-3">
-    <div class="flex items-center justify-between gap-2">
-      <h2 class="text-[12px] font-semibold text-slate-100">Startup &amp; Elevation</h2>
-      {#if autostart}
-        <span
-          class="rounded px-1.5 py-0.5 text-[10px] font-medium {autostart.isElevated
-            ? 'bg-emerald-500/15 text-emerald-300'
-            : 'bg-amber-500/15 text-amber-300'}"
-        >
-          {autostart.isElevated ? 'Administrator' : 'Standard User'}
-        </span>
-      {/if}
-    </div>
-    <p class="mt-0.5 text-[11px] text-slate-400">
-      Start silently in tray (`--minimized`) or elevate for Standby RAM &amp; system junk cleanup.
-    </p>
-
-    {#if autostart}
-      <div class="mt-2.5 space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <p class="text-[12px] font-medium text-slate-100">Launch at Windows startup</p>
-            <p class="truncate text-[10px] text-slate-400">HKCU Run key with --minimized (no UAC)</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            disabled={autostartBusy}
-            aria-checked={autostart.launchAtStartup}
-            aria-label="Toggle Launch at Windows startup"
-            onclick={toggleLaunchAtStartup}
-            class="pressable relative h-5 w-9 shrink-0 rounded-full disabled:opacity-50 {autostart.launchAtStartup
-              ? 'bg-sky-500'
-              : 'bg-slate-700'}"
-          >
-            <span
-              class="block h-3.5 w-3.5 rounded-full bg-white shadow"
-              style="transform: translateX({autostart.launchAtStartup ? '18px' : '3px'}); transition: transform 150ms var(--ease-out);"
-            ></span>
-          </button>
-        </div>
-
-        <div class="flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <p class="text-[12px] font-medium text-slate-100">Auto-elevate on login</p>
-            <p class="truncate text-[10px] text-slate-400">Scheduled Task (\PcOptimizerAutoStart, skips UAC)</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            disabled={autostartBusy}
-            aria-checked={autostart.elevatedTaskEnabled}
-            aria-label="Toggle Auto-elevate on login"
-            onclick={toggleElevatedTask}
-            class="pressable relative h-5 w-9 shrink-0 rounded-full disabled:opacity-50 {autostart.elevatedTaskEnabled
-              ? 'bg-sky-500'
-              : 'bg-slate-700'}"
-          >
-            <span
-              class="block h-3.5 w-3.5 rounded-full bg-white shadow"
-              style="transform: translateX({autostart.elevatedTaskEnabled ? '18px' : '3px'}); transition: transform 150ms var(--ease-out);"
-            ></span>
-          </button>
-        </div>
-
-        {#if !autostart.isElevated}
-          <button
-            type="button"
-            disabled={autostartBusy}
-            onclick={handleRelaunchAdmin}
-            class="pressable mt-1 w-full rounded-lg border border-amber-400/30 bg-amber-500/15 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
-          >
-            {autostartBusy ? 'Working...' : 'Restart as Administrator'}
-          </button>
-        {/if}
-      </div>
-    {/if}
-
-    {#if autostartNotice}
-      <p class="mt-2 text-[10px] text-emerald-300">{autostartNotice}</p>
-    {/if}
-    {#if autostartError}
-      <p class="mt-2 text-[10px] text-rose-300">{autostartError}</p>
-    {/if}
-  </section>
-
-  <p class="pb-1 text-center text-[10px] text-slate-500">
-    Runtime: {isTauriRuntime() ? 'Native Windows Tauri v2' : 'Browser Preview (Mock Mode)'} · v0.1.0
+  <p class="pb-1 text-center text-[11px]" style="color: var(--win-text-tertiary);">
+    {isTauriRuntime() ? 'Windows Tauri v2' : 'Browser Preview · Mock Mode'} · v0.1.0
   </p>
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ToggleSwitch from './ToggleSwitch.svelte';
   import { api, extractErrorMessage } from '../lib/api';
   import { formatBytes, formatDuration, normalizeExeName, ramTone } from '../lib/format';
   import type { AppConfig, BoostResult, SystemSnapshot } from '../lib/types';
@@ -19,11 +20,28 @@
 
   const pct = $derived(snapshot?.memoryUsagePct ?? 0);
   const tone = $derived(ramTone(pct));
-  const circumference = 2 * Math.PI * 42;
-  const dashOffset = $derived(circumference - (Math.min(100, Math.max(0, pct)) / 100) * circumference);
 
-  const ringColor = $derived(
-    tone === 'high' ? '#fb7185' : tone === 'moderate' ? '#fbbf24' : '#38bdf8',
+  const usedPctWidth = $derived(Math.min(100, Math.max(0, pct)));
+  const cachedPctWidth = $derived.by(() => {
+    if (!snapshot || snapshot.memoryTotalBytes <= 0) return 0;
+    const raw = (snapshot.memoryCachedBytes / snapshot.memoryTotalBytes) * 100;
+    return Math.min(Math.max(0, 100 - usedPctWidth), Math.max(0, raw));
+  });
+
+  const barFillColor = $derived(
+    tone === 'high'
+      ? 'var(--win-danger-dot)'
+      : tone === 'moderate'
+        ? 'var(--win-caution-dot)'
+        : 'var(--win-accent)',
+  );
+
+  const statusMeta = $derived(
+    tone === 'high'
+      ? { label: 'High pressure', color: 'var(--win-danger-dot)' }
+      : tone === 'moderate'
+        ? { label: 'Moderate', color: 'var(--win-caution-dot)' }
+        : { label: 'Healthy', color: 'var(--win-success-dot)' },
   );
 
   async function handleBoost() {
@@ -87,62 +105,71 @@
   }
 </script>
 
-<div class="space-y-3 p-3.5">
-  <section class="rounded-xl border border-white/[0.08] bg-[#131924] p-3.5">
-    <div class="flex items-center gap-4">
-      <div class="relative flex h-24 w-24 shrink-0 items-center justify-center">
-        <svg class="h-24 w-24 -rotate-90" viewBox="0 0 100 100">
-          <circle
-            cx="50"
-            cy="50"
-            r="42"
-            fill="none"
-            stroke="rgba(148,163,184,0.14)"
-            stroke-width="8"
-          />
-          <circle
-            cx="50"
-            cy="50"
-            r="42"
-            fill="none"
-            stroke={ringColor}
-            stroke-width="8"
-            stroke-linecap="round"
-            stroke-dasharray={circumference}
-            stroke-dashoffset={dashOffset}
-            style="transition: stroke-dashoffset 220ms var(--ease-out), stroke 180ms ease;"
-          />
-        </svg>
-        <div class="absolute inset-0 flex flex-col items-center justify-center">
-          <span class="tabular-nums text-xl font-bold text-slate-100">{pct}%</span>
-          <span class="text-[10px] uppercase tracking-wider text-slate-400">RAM</span>
+<div class="space-y-4 p-3.5">
+  <section class="win-card p-3.5">
+    <div class="flex items-baseline justify-between gap-2">
+      <div class="flex items-baseline gap-2">
+        <span class="tabular-nums text-[28px] leading-none font-semibold tracking-[-0.02em]" style="color: var(--win-text);">
+          {pct}%
+        </span>
+        <span class="tabular-nums text-[12px]" style="color: var(--win-text-secondary);">
+          {snapshot
+            ? `${formatBytes(snapshot.memoryUsedBytes)} / ${formatBytes(snapshot.memoryTotalBytes)}`
+            : 'Reading memory...'}
+        </span>
+      </div>
+      <span class="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium" style="color: var(--win-text-secondary);">
+        <span class="h-1.5 w-1.5 rounded-full" style="background: {statusMeta.color};"></span>
+        {statusMeta.label}
+      </span>
+    </div>
+
+    <!-- Segmented Memory Allocation Bar -->
+    <div
+      class="mt-3 flex h-2 w-full overflow-hidden rounded-full"
+      style="background: var(--win-meter-track);"
+      role="img"
+      aria-label="Memory usage {pct} percent"
+    >
+      <div
+        class="h-full"
+        style="width: {usedPctWidth}%; background: {barFillColor}; transition: width 220ms var(--ease-out), background-color 180ms ease;"
+      ></div>
+      <div
+        class="h-full"
+        style="width: {cachedPctWidth}%; background: var(--win-meter-cached); transition: width 220ms var(--ease-out);"
+      ></div>
+    </div>
+
+    <div
+      class="mt-3 grid grid-cols-3 gap-2 pt-2.5 text-[11px]"
+      style="border-top: 1px solid var(--win-stroke-divider);"
+    >
+      <div>
+        <div class="flex items-center gap-1.5" style="color: var(--win-text-tertiary);">
+          <span class="h-1.5 w-1.5 rounded-full" style="background: {barFillColor};"></span>
+          <span>In use</span>
+        </div>
+        <div class="tabular-nums mt-0.5 text-[12px] font-semibold" style="color: var(--win-text);">
+          {snapshot ? formatBytes(snapshot.memoryUsedBytes) : '--'}
         </div>
       </div>
-
-      <div class="min-w-0 flex-1 space-y-1.5 text-[12px]">
-        <div class="flex items-center justify-between">
-          <span class="text-slate-400">In Use</span>
-          <span class="tabular-nums font-medium text-slate-100">
-            {snapshot ? formatBytes(snapshot.memoryUsedBytes) : '--'}
-          </span>
+      <div>
+        <div class="flex items-center gap-1.5" style="color: var(--win-text-tertiary);">
+          <span class="h-1.5 w-1.5 rounded-full" style="background: var(--win-meter-cached);"></span>
+          <span>Cached</span>
         </div>
-        <div class="flex items-center justify-between">
-          <span class="text-slate-400">Cached</span>
-          <span class="tabular-nums font-medium text-sky-300">
-            {snapshot ? formatBytes(snapshot.memoryCachedBytes) : '--'}
-          </span>
+        <div class="tabular-nums mt-0.5 text-[12px] font-semibold" style="color: var(--win-text);">
+          {snapshot ? formatBytes(snapshot.memoryCachedBytes) : '--'}
         </div>
-        <div class="flex items-center justify-between">
-          <span class="text-slate-400">Available</span>
-          <span class="tabular-nums font-medium text-emerald-300">
-            {snapshot ? formatBytes(snapshot.memoryAvailableBytes) : '--'}
-          </span>
+      </div>
+      <div>
+        <div class="flex items-center gap-1.5" style="color: var(--win-text-tertiary);">
+          <span class="h-1.5 w-1.5 rounded-full" style="background: var(--win-meter-track);"></span>
+          <span>Available</span>
         </div>
-        <div class="border-t border-white/[0.06] pt-1 flex items-center justify-between text-[11px]">
-          <span class="text-slate-500">Total Physical</span>
-          <span class="tabular-nums text-slate-300">
-            {snapshot ? formatBytes(snapshot.memoryTotalBytes) : '--'}
-          </span>
+        <div class="tabular-nums mt-0.5 text-[12px] font-semibold" style="color: var(--win-text);">
+          {snapshot ? formatBytes(snapshot.memoryAvailableBytes) : '--'}
         </div>
       </div>
     </div>
@@ -151,126 +178,116 @@
       type="button"
       disabled={boosting}
       onclick={handleBoost}
-      class="pressable mt-3.5 flex w-full items-center justify-center gap-2 rounded-lg bg-sky-500 px-3.5 py-2.5 text-[13px] font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-60"
+      class="win-btn-primary mt-3.5 w-full px-3.5 py-2 text-[13px]"
     >
-      <svg class="h-4 w-4 {boosting ? 'animate-spin' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />
-      </svg>
-      <span>{boosting ? 'Optimizing memory...' : 'Boost RAM Now'}</span>
+      {boosting ? 'Optimizing memory...' : 'Boost memory'}
     </button>
 
     {#if lastBoost}
-      <div class="mt-2.5 rounded-lg border border-emerald-400/20 bg-emerald-500/10 px-2.5 py-2 text-[11px] text-emerald-200">
-        <div class="flex items-center justify-between font-medium">
+      <div class="win-infobar-success mt-2.5 px-3 py-2 text-[11px]">
+        <div class="flex items-center justify-between font-semibold">
           <span>Reclaimed {formatBytes(lastBoost.freedBytes)}</span>
-          <span class="tabular-nums text-emerald-300/80">{formatDuration(lastBoost.durationMs)}</span>
+          <span class="tabular-nums opacity-80">{formatDuration(lastBoost.durationMs)}</span>
         </div>
-        <p class="mt-0.5 text-emerald-200/75">
-          Trimmed {lastBoost.trimmedProcesses} apps · Skipped {lastBoost.skippedProcesses} protected/active
-          {lastBoost.standbyPurged ? ' · Standby purged' : ''}
+        <p class="mt-0.5 opacity-90">
+          Trimmed {lastBoost.trimmedProcesses} apps · Skipped {lastBoost.skippedProcesses} active/protected{lastBoost.standbyPurged
+            ? ' · Standby purged'
+            : ''}
         </p>
       </div>
     {/if}
 
     {#if errorMsg}
-      <p class="mt-2 rounded-md border border-rose-400/25 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-200">
+      <p class="win-infobar-danger mt-2.5 px-3 py-2 text-[11px]">
         {errorMsg}
       </p>
     {/if}
   </section>
 
-  <section class="rounded-xl border border-white/[0.08] bg-[#131924] p-3 space-y-2.5">
-    <div class="flex items-center justify-between gap-2">
-      <div>
-        <h2 class="text-[12px] font-semibold text-slate-100">Smart Auto-Boost</h2>
-        <p class="text-[11px] text-slate-400">
-          Trim automatically above {config.ram.autoBoostThresholdPct}% RAM
-        </p>
+  <section>
+    <h2 class="win-section-title mb-1.5 px-0.5">Automation</h2>
+    <div class="win-list">
+      <div class="flex items-center justify-between gap-3 px-3 py-2.5">
+        <div class="min-w-0">
+          <p class="text-[12px] font-medium" style="color: var(--win-text);">Smart Auto-Boost</p>
+          <p class="text-[11px]" style="color: var(--win-text-secondary);">
+            Trim automatically above {config.ram.autoBoostThresholdPct}% RAM
+          </p>
+        </div>
+        <ToggleSwitch
+          checked={config.ram.autoBoostEnabled}
+          ariaLabel="Toggle Smart Auto-Boost"
+          onToggle={toggleAutoBoost}
+        />
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={config.ram.autoBoostEnabled}
-        aria-label="Toggle Smart Auto-Boost"
-        onclick={toggleAutoBoost}
-        class="pressable relative h-5 w-9 shrink-0 rounded-full {config.ram.autoBoostEnabled
-          ? 'bg-sky-500'
-          : 'bg-slate-700'}"
-      >
-        <span
-          class="block h-3.5 w-3.5 rounded-full bg-white shadow"
-          style="transform: translateX({config.ram.autoBoostEnabled ? '18px' : '3px'}); transition: transform 150ms var(--ease-out);"
-        ></span>
-      </button>
-    </div>
 
-    <div class="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
-      <div>
-        <p class="text-[11px] font-medium text-slate-200">Pause in fullscreen apps</p>
-        <p class="text-[10px] text-slate-400">Skip Auto-Boost while gaming or watching video</p>
+      <div class="flex items-center justify-between gap-3 px-3 py-2.5">
+        <div class="min-w-0">
+          <p class="text-[12px] font-medium" style="color: var(--win-text);">Pause in fullscreen apps</p>
+          <p class="text-[11px]" style="color: var(--win-text-secondary);">
+            Skip Auto-Boost while gaming or watching video
+          </p>
+        </div>
+        <ToggleSwitch
+          checked={config.ram.pauseWhenFullscreen}
+          ariaLabel="Toggle Pause in fullscreen apps"
+          onToggle={togglePauseFullscreen}
+        />
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={config.ram.pauseWhenFullscreen}
-        aria-label="Toggle Pause in fullscreen apps"
-        onclick={togglePauseFullscreen}
-        class="pressable relative h-5 w-9 shrink-0 rounded-full {config.ram.pauseWhenFullscreen
-          ? 'bg-sky-500'
-          : 'bg-slate-700'}"
-      >
-        <span
-          class="block h-3.5 w-3.5 rounded-full bg-white shadow"
-          style="transform: translateX({config.ram.pauseWhenFullscreen ? '18px' : '3px'}); transition: transform 150ms var(--ease-out);"
-        ></span>
-      </button>
     </div>
   </section>
 
-  <section class="rounded-xl border border-white/[0.08] bg-[#131924] p-3">
-    <div class="flex items-center justify-between">
-      <h2 class="text-[12px] font-semibold text-slate-100">Protected Whitelist</h2>
-      <span class="tabular-nums text-[11px] text-slate-400">{config.ram.whitelist.length} apps</span>
+  <section>
+    <div class="mb-1.5 flex items-center justify-between px-0.5">
+      <h2 class="win-section-title">Protected processes</h2>
+      <span class="tabular-nums text-[11px]" style="color: var(--win-text-tertiary);">
+        {config.ram.whitelist.length} excluded
+      </span>
     </div>
-    <p class="mt-0.5 text-[11px] text-slate-400">
-      Never trimmed during Boost (foreground app is always skipped).
-    </p>
+    <div class="win-card p-3">
+      <p class="text-[11px]" style="color: var(--win-text-secondary);">
+        Excluded from working-set trim. Active foreground windows are always skipped.
+      </p>
 
-    <div class="mt-2 flex flex-wrap gap-1.5">
-      {#each config.ram.whitelist as item}
-        <span class="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#1a2232] px-2 py-0.5 text-[11px] text-slate-200">
-          {item}
-          <button
-            type="button"
-            onclick={() => removeWhitelist(item)}
-            aria-label="Remove {item}"
-            class="text-slate-400 hover:text-rose-300"
-          >
-            ×
-          </button>
-        </span>
-      {/each}
-    </div>
+      {#if config.ram.whitelist.length > 0}
+        <div class="mt-2.5 flex flex-wrap gap-1.5">
+          {#each config.ram.whitelist as item}
+            <span
+              class="inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-[11px]"
+              style="background: var(--win-card-subtle); border: 1px solid var(--win-stroke-control); color: var(--win-text);"
+            >
+              <span>{item}</span>
+              <button
+                type="button"
+                onclick={() => removeWhitelist(item)}
+                aria-label="Remove {item}"
+                class="ml-0.5 flex h-3.5 w-3.5 items-center justify-center rounded text-[12px] leading-none hover:opacity-100"
+                style="color: var(--win-text-tertiary);"
+              >
+                ×
+              </button>
+            </span>
+          {/each}
+        </div>
+      {/if}
 
-    <form
-      class="mt-2.5 flex gap-1.5"
-      onsubmit={(e) => {
-        e.preventDefault();
-        addWhitelist();
-      }}
-    >
-      <input
-        type="text"
-        bind:value={newExe}
-        placeholder="Add process (e.g. chrome.exe)"
-        class="min-w-0 flex-1 rounded-md border border-white/[0.1] bg-[#0b0f17] px-2.5 py-1.5 text-[12px] text-slate-100 placeholder:text-slate-500 focus:border-sky-400/60 focus:outline-none"
-      />
-      <button
-        type="submit"
-        class="pressable rounded-md border border-white/[0.1] bg-[#1a2232] px-2.5 py-1.5 text-[12px] font-medium text-slate-200 hover:bg-[#232d40]"
+      <form
+        class="mt-2.5 flex gap-1.5"
+        onsubmit={(e) => {
+          e.preventDefault();
+          addWhitelist();
+        }}
       >
-        Add
-      </button>
-    </form>
+        <input
+          type="text"
+          bind:value={newExe}
+          placeholder="Add executable (e.g. chrome.exe)"
+          class="win-input min-w-0 flex-1 px-2.5 py-1.5 text-[12px]"
+        />
+        <button type="submit" class="win-btn shrink-0 px-3 py-1.5 text-[12px]">
+          Add
+        </button>
+      </form>
+    </div>
   </section>
 </div>

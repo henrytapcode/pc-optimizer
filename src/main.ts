@@ -12,4 +12,8 @@ const isWidgetView =
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('view') === 'widget';
 
-mount(isWidgetView ? MiniWidget : App, { target });
+if (isWidgetView) {
+  mount(MiniWidget, { target });
+} else {
+  mount(App, { target });
+}

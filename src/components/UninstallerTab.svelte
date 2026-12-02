@@ -2,7 +2,13 @@
   import { onMount } from 'svelte';
   import { api, extractErrorMessage } from '../lib/api';
   import { formatBytes } from '../lib/format';
-  import type { CleanResult, InstalledApp, LeftoverItem, LeftoverRoot, LeftoverTarget } from '../lib/types';
+  import type {
+    CleanResult,
+    InstalledApp,
+    LeftoverItem,
+    LeftoverRoot,
+    LeftoverTarget,
+  } from '../lib/types';
 
   let apps = $state<InstalledApp[]>([]);
   let searchQuery = $state('');
@@ -138,18 +144,24 @@
 </script>
 
 <div class="flex h-full flex-col">
-  <div class="flex items-center gap-2 border-b border-white/[0.06] px-3.5 py-2.5">
-    <div class="relative min-w-0 flex-1">
+  <div
+    class="flex shrink-0 items-center gap-2 px-3.5 py-2.5"
+    style="border-bottom: 1px solid var(--win-stroke);"
+  >
+    <div class="min-w-0 flex-1">
       <input
         type="text"
         bind:value={searchQuery}
         placeholder="Search apps or publishers..."
         aria-label="Search installed apps"
-        class="w-full rounded-lg border border-white/[0.08] bg-[#0b0f17] px-2.5 py-1.5 text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-sky-400/50 focus:outline-none"
+        class="win-input w-full px-2.5 py-1.5 text-[11px]"
       />
     </div>
 
-    <span class="tabular-nums shrink-0 rounded-md bg-[#131924] px-2 py-1 text-[10px] font-medium text-slate-300 ring-1 ring-white/[0.08]">
+    <span
+      class="tabular-nums shrink-0 text-[11px]"
+      style="color: var(--win-text-tertiary);"
+    >
       {filteredApps.length}
     </span>
 
@@ -157,34 +169,34 @@
       type="button"
       disabled={loading}
       onclick={loadApps}
-      class="pressable shrink-0 rounded-md border border-white/[0.1] bg-[#1a2232] px-2 py-1 text-[11px] text-slate-300 hover:bg-[#243045] disabled:opacity-50"
+      class="win-btn shrink-0 px-2.5 py-1.5 text-[11px]"
     >
       Refresh
     </button>
   </div>
 
-  <div class="thin-scroll flex-1 space-y-2 overflow-y-auto p-3.5">
+  <div class="thin-scroll flex-1 space-y-3 overflow-y-auto p-3.5">
     {#if errorMsg}
-      <p class="rounded-lg border border-rose-400/25 bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-200">
+      <p class="win-infobar-danger px-3 py-2 text-[11px]">
         {errorMsg}
       </p>
     {/if}
 
     {#if uninstallBanner}
-      <div class="rounded-lg border border-sky-400/25 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-100">
+      <div class="win-infobar-info px-3 py-2.5 text-[11px]">
         <p class="leading-snug">{uninstallBanner.message}</p>
         <div class="mt-2 flex items-center justify-between gap-2">
           <button
             type="button"
             onclick={() => uninstallBanner && handleScanLeftovers(uninstallBanner.app)}
-            class="pressable rounded border border-sky-400/35 bg-sky-500/20 px-2 py-1 text-[10px] font-medium text-sky-200 hover:bg-sky-500/30"
+            class="win-btn-primary px-2.5 py-1 text-[11px]"
           >
-            Scan Leftovers
+            Scan leftovers
           </button>
           <button
             type="button"
             onclick={() => (uninstallBanner = null)}
-            class="pressable text-[10px] text-slate-400 hover:text-slate-200"
+            class="win-btn-subtle px-2 py-1 text-[11px]"
           >
             Dismiss
           </button>
@@ -193,13 +205,13 @@
     {/if}
 
     {#if activeLeftoverApp}
-      <section class="rounded-xl border border-white/[0.1] bg-[#0b0f17] p-3">
+      <section class="win-card p-3">
         <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <h3 class="truncate text-[12px] font-semibold text-slate-100">
+            <h3 class="truncate text-[12px] font-semibold" style="color: var(--win-text);">
               Leftovers · {activeLeftoverApp.name}
             </h3>
-            <p class="text-[10px] text-slate-400">
+            <p class="text-[11px]" style="color: var(--win-text-secondary);">
               Select folders manually to remove residual files.
             </p>
           </div>
@@ -207,63 +219,67 @@
             type="button"
             onclick={closeLeftoverPanel}
             aria-label="Close leftovers panel"
-            class="pressable shrink-0 rounded-md border border-white/[0.08] bg-[#131924] px-2 py-1 text-[10px] text-slate-300 hover:bg-[#1a2232]"
+            class="win-btn shrink-0 px-2 py-1 text-[11px]"
           >
             Close
           </button>
         </div>
 
         {#if leftoverCleanResult}
-          <div class="mt-2 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-2 text-[11px] text-emerald-200">
-            <span class="tabular-nums font-medium">
+          <div class="win-infobar-success mt-2 px-2.5 py-1.5 text-[11px]">
+            <span class="tabular-nums font-semibold">
               Freed {formatBytes(leftoverCleanResult.freedBytes)}
             </span>
-            <span class="tabular-nums text-emerald-300/90">
+            <span class="tabular-nums opacity-90">
               · {leftoverCleanResult.deletedFiles} deleted · {leftoverCleanResult.skippedFiles} skipped
             </span>
           </div>
         {/if}
 
         {#if scanningLeftovers}
-          <p class="py-4 text-center text-[11px] text-slate-400">Scanning leftover folders...</p>
+          <p class="py-4 text-center text-[11px]" style="color: var(--win-text-secondary);">
+            Scanning leftover folders...
+          </p>
         {:else if leftovers.length === 0}
-          <p class="py-4 text-center text-[11px] text-slate-400">
+          <p class="py-4 text-center text-[11px]" style="color: var(--win-text-secondary);">
             No matching leftover folders found.
           </p>
         {:else}
-          <div class="mt-2.5 space-y-1.5">
+          <div class="win-list mt-2.5">
             {#each leftovers as item}
               {@const checked = Boolean(selectedKeys[itemKey(item)])}
               <label
-                class="flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-2 {checked
-                  ? 'border-sky-400/35 bg-[#162032]'
-                  : 'border-white/[0.07] bg-[#131924] hover:border-white/[0.14]'}"
+                class="win-row win-row-interactive flex cursor-pointer items-start gap-2.5 px-2.5 py-2"
+                style={checked ? 'background: var(--win-selected);' : undefined}
               >
                 <input
                   type="checkbox"
                   {checked}
                   onchange={() => toggleLeftover(item)}
-                  class="mt-0.5 h-3.5 w-3.5 shrink-0 accent-sky-400"
+                  class="win-checkbox mt-0.5 shrink-0"
                 />
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex min-w-0 items-center gap-1.5">
-                      <span class="shrink-0 rounded bg-sky-500/15 px-1 py-0.5 text-[9px] font-medium text-sky-300">
+                      <span
+                        class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                        style="background: var(--win-accent-tint); color: var(--win-accent-soft);"
+                      >
                         {rootLabel(item.root)}
                       </span>
-                      <span class="truncate text-[11px] font-medium text-slate-100">
+                      <span class="truncate text-[11px] font-medium" style="color: var(--win-text);">
                         {item.folderName}
                       </span>
                     </div>
-                    <span class="tabular-nums shrink-0 text-[10px] font-medium text-slate-200">
+                    <span class="tabular-nums shrink-0 text-[11px] font-semibold" style="color: var(--win-text);">
                       {formatBytes(item.sizeBytes)}
                     </span>
                   </div>
                   <div class="mt-0.5 flex items-center justify-between gap-2">
-                    <p class="min-w-0 truncate text-[10px] text-slate-500" title={item.fullPath}>
+                    <p class="min-w-0 truncate font-mono text-[10px]" style="color: var(--win-text-tertiary);" title={item.fullPath}>
                       {item.fullPath}
                     </p>
-                    <span class="tabular-nums shrink-0 text-[10px] text-slate-400">
+                    <span class="tabular-nums shrink-0 text-[10px]" style="color: var(--win-text-tertiary);">
                       {item.fileCount} {item.fileCount === 1 ? 'file' : 'files'}
                     </span>
                   </div>
@@ -273,16 +289,16 @@
           </div>
 
           <div class="mt-2.5 flex items-center justify-between gap-2">
-            <span class="tabular-nums text-[10px] text-slate-400">
+            <span class="tabular-nums text-[11px]" style="color: var(--win-text-secondary);">
               {selectedCount} selected ({formatBytes(selectedBytes)})
             </span>
             <button
               type="button"
               disabled={selectedCount === 0 || cleaningLeftovers}
               onclick={handleDeleteLeftovers}
-              class="pressable rounded-md border border-rose-400/35 bg-rose-500/15 px-2.5 py-1 text-[11px] font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-40"
+              class="win-btn-danger px-2.5 py-1 text-[11px]"
             >
-              {cleaningLeftovers ? 'Deleting...' : 'Delete Selected Leftovers'}
+              {cleaningLeftovers ? 'Deleting...' : 'Delete selected'}
             </button>
           </div>
         {/if}
@@ -290,49 +306,63 @@
     {/if}
 
     {#if loading && apps.length === 0}
-      <p class="py-8 text-center text-[12px] text-slate-400">Loading installed applications...</p>
-    {:else if filteredApps.length === 0}
-      <p class="py-8 text-center text-[12px] text-slate-400">
-        {searchQuery.trim() ? 'No matching applications found.' : 'No installed applications detected.'}
+      <p class="py-8 text-center text-[12px]" style="color: var(--win-text-secondary);">
+        Loading installed applications...
       </p>
+    {:else if filteredApps.length === 0}
+      <div class="win-card px-4 py-8 text-center text-[12px]" style="color: var(--win-text-secondary);">
+        {searchQuery.trim() ? 'No matching applications found.' : 'No installed applications detected.'}
+      </div>
     {:else}
-      {#each filteredApps as app (app.id)}
-        <div class="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#131924] px-3 py-2">
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5">
-              <span class="truncate text-[12px] font-medium text-slate-100" title={app.name}>
-                {app.name}
-              </span>
-              {#if app.requiresAdmin}
-                <span class="shrink-0 rounded bg-amber-500/15 px-1 text-[9px] text-amber-300">
-                  Admin
+      <div class="win-list">
+        {#each filteredApps as app (app.id)}
+          <div class="win-row flex items-center justify-between gap-2 px-3 py-2.5">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="truncate text-[12px] font-medium" style="color: var(--win-text);" title={app.name}>
+                  {app.name}
                 </span>
-              {/if}
+                {#if app.requiresAdmin}
+                  <span
+                    class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                    style="background: var(--win-caution-bg); color: var(--win-caution-text);"
+                  >
+                    Admin
+                  </span>
+                {/if}
+              </div>
+              <p class="tabular-nums truncate text-[11px]" style="color: var(--win-text-tertiary);">
+                {[
+                  app.estimatedSizeBytes > 0 ? formatBytes(app.estimatedSizeBytes) : '',
+                  app.publisher || 'Unknown publisher',
+                  app.version ? `v${app.version}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
             </div>
-            <p class="tabular-nums truncate text-[10px] text-slate-400">
-              {#if app.publisher}{app.publisher}{:else}Unknown publisher{/if}{#if app.version} · v{app.version}{/if}{#if app.estimatedSizeBytes > 0} · {formatBytes(app.estimatedSizeBytes)}{/if}
-            </p>
-          </div>
 
-          <div class="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              disabled={launchingId === app.id}
-              onclick={() => handleUninstall(app)}
-              class="pressable rounded border border-rose-400/25 bg-rose-500/10 px-2 py-1 text-[10px] font-medium text-rose-300 hover:border-rose-400/40 hover:bg-rose-500/20 disabled:opacity-40"
-            >
-              {launchingId === app.id ? 'Launching...' : 'Uninstall'}
-            </button>
-            <button
-              type="button"
-              onclick={() => handleScanLeftovers(app)}
-              class="pressable rounded border border-white/[0.1] bg-[#1a2232] px-2 py-1 text-[10px] font-medium text-slate-300 hover:bg-[#243045]"
-            >
-              Leftovers
-            </button>
+            <div class="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                disabled={launchingId === app.id}
+                onclick={() => handleUninstall(app)}
+                class="win-btn px-2 py-1 text-[11px]"
+                style="color: var(--win-danger-text);"
+              >
+                {launchingId === app.id ? 'Launching...' : 'Uninstall'}
+              </button>
+              <button
+                type="button"
+                onclick={() => handleScanLeftovers(app)}
+                class="win-btn px-2 py-1 text-[11px]"
+              >
+                Leftovers
+              </button>
+            </div>
           </div>
-        </div>
-      {/each}
+        {/each}
+      </div>
     {/if}
   </div>
 </div>

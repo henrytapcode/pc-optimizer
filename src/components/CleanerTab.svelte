@@ -76,10 +76,13 @@
 </script>
 
 <div class="flex h-full flex-col">
-  <div class="flex items-center justify-between border-b border-white/[0.06] px-3.5 py-2.5">
+  <div
+    class="flex shrink-0 items-center justify-between gap-2 px-3.5 py-2.5"
+    style="border-bottom: 1px solid var(--win-stroke);"
+  >
     <div>
-      <p class="text-[11px] uppercase tracking-wider text-slate-400">Reclaimable Junk</p>
-      <p class="tabular-nums text-[16px] font-bold text-slate-100">
+      <p class="text-[11px]" style="color: var(--win-text-secondary);">Reclaimable space</p>
+      <p class="tabular-nums text-[18px] leading-tight font-semibold" style="color: var(--win-text);">
         {scanResult ? formatBytes(scanResult.totalBytes) : 'Scanning...'}
       </p>
     </div>
@@ -87,20 +90,20 @@
       type="button"
       disabled={scanning || cleaning}
       onclick={runScan}
-      class="pressable rounded-md border border-white/[0.1] bg-[#1a2232] px-2.5 py-1.5 text-[12px] font-medium text-slate-200 hover:bg-[#243045] disabled:opacity-50"
+      class="win-btn px-2.5 py-1.5 text-[12px]"
     >
       {scanning ? 'Scanning...' : 'Rescan'}
     </button>
   </div>
 
-  <div class="thin-scroll flex-1 space-y-3 overflow-y-auto p-3.5">
+  <div class="thin-scroll flex-1 space-y-4 overflow-y-auto p-3.5">
     {#if lastClean}
-      <div class="rounded-lg border border-emerald-400/20 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200">
-        <div class="flex items-center justify-between font-medium">
+      <div class="win-infobar-success px-3 py-2 text-[11px]">
+        <div class="flex items-center justify-between font-semibold">
           <span>Cleaned {formatBytes(lastClean.freedBytes)}</span>
-          <span class="tabular-nums text-emerald-300/80">{formatDuration(lastClean.durationMs)}</span>
+          <span class="tabular-nums opacity-80">{formatDuration(lastClean.durationMs)}</span>
         </div>
-        <p class="mt-0.5 text-emerald-200/75">
+        <p class="mt-0.5 opacity-90">
           Removed {lastClean.deletedFiles} files · Skipped {lastClean.skippedFiles} locked
           {#if lastClean.requiresElevationIds.length > 0}
             · Run as Admin for {lastClean.requiresElevationIds.join(', ')}
@@ -110,49 +113,54 @@
     {/if}
 
     {#if errorMsg}
-      <p class="rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">
+      <p class="win-infobar-danger px-3 py-2 text-[11px]">
         {errorMsg}
       </p>
     {/if}
 
     {#each [
-      { title: 'Windows System Cache', list: windowsCategories },
-      { title: 'Browser Caches (Safe - Keeps Logins)', list: browserCategories },
+      { title: 'Windows system cache', list: windowsCategories },
+      { title: 'Browser caches · keeps logins', list: browserCategories },
     ] as section}
       {#if section.list.length > 0}
         <div>
-          <h2 class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            {section.title}
-          </h2>
-          <div class="space-y-1.5">
+          <h2 class="win-section-title mb-1.5 px-0.5">{section.title}</h2>
+          <div class="win-list">
             {#each section.list as cat}
-              <label
-                class="flex cursor-pointer items-center justify-between gap-2.5 rounded-lg border border-white/[0.07] bg-[#131924] px-2.5 py-2 hover:border-white/[0.14]"
-              >
+              <label class="win-row win-row-interactive flex cursor-pointer items-center justify-between gap-2.5 px-3 py-2.5">
                 <div class="flex min-w-0 items-start gap-2.5">
                   <input
                     type="checkbox"
                     checked={selectedIds.includes(cat.id)}
                     onchange={() => toggleCategory(cat.id)}
-                    class="mt-0.5 h-3.5 w-3.5 accent-sky-400"
+                    class="win-checkbox mt-0.5 shrink-0"
                   />
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
-                      <span class="truncate text-[12px] font-medium text-slate-100">{cat.name}</span>
+                      <span class="truncate text-[12px] font-medium" style="color: var(--win-text);">
+                        {cat.name}
+                      </span>
                       {#if cat.requiresAdmin}
-                        <span class="rounded bg-amber-500/15 px-1 py-0.2 text-[9px] font-medium text-amber-300">
+                        <span
+                          class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                          style="background: var(--win-caution-bg); color: var(--win-caution-text);"
+                        >
                           Admin
                         </span>
                       {/if}
                     </div>
-                    <p class="truncate text-[10px] text-slate-400">{cat.description}</p>
+                    <p class="truncate text-[11px]" style="color: var(--win-text-tertiary);">
+                      {cat.description}
+                    </p>
                   </div>
                 </div>
                 <div class="shrink-0 text-right">
-                  <div class="tabular-nums text-[12px] font-semibold text-slate-200">
+                  <div class="tabular-nums text-[12px] font-semibold" style="color: var(--win-text);">
                     {formatBytes(cat.sizeBytes)}
                   </div>
-                  <div class="tabular-nums text-[10px] text-slate-500">{cat.fileCount} files</div>
+                  <div class="tabular-nums text-[10px]" style="color: var(--win-text-tertiary);">
+                    {cat.fileCount} files
+                  </div>
                 </div>
               </label>
             {/each}
@@ -162,16 +170,17 @@
     {/each}
   </div>
 
-  <div class="shrink-0 border-t border-white/[0.08] bg-[#101622] px-3.5 py-2.5">
+  <div
+    class="shrink-0 px-3.5 py-2.5"
+    style="background: var(--win-bg-alt); border-top: 1px solid var(--win-stroke);"
+  >
     <button
       type="button"
       disabled={cleaning || scanning || selectedIds.length === 0 || selectedBytes === 0}
       onclick={runClean}
-      class="pressable w-full rounded-lg bg-sky-500 px-3 py-2 text-[13px] font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-45"
+      class="win-btn-primary w-full px-3 py-2 text-[13px]"
     >
-      {cleaning
-        ? 'Cleaning selected...'
-        : `Clean Selected (${formatBytes(selectedBytes)})`}
+      {cleaning ? 'Cleaning selected...' : `Clean selected (${formatBytes(selectedBytes)})`}
     </button>
   </div>
 </div>

@@ -132,9 +132,7 @@
           }
         }
       })
-      .catch(() => {
-        // Ignore initial status probe failure; user can still start a scan.
-      });
+      .catch(() => {});
 
     return () => {
       stopPolling();
@@ -143,62 +141,62 @@
 </script>
 
 <div class="flex h-full flex-col">
-  <div class="border-b border-white/[0.06] px-3.5 py-2.5">
-    <div class="flex items-center justify-between gap-2">
-      <div class="min-w-0">
-        <p class="text-[11px] uppercase tracking-wider text-slate-400">Disk Space Analyzer</p>
-        <p class="truncate text-[12px] font-medium text-slate-200">
-          Large files & top folder breakdown
-        </p>
-      </div>
-      <div class="flex shrink-0 items-center gap-1">
-        {#each THRESHOLD_OPTIONS as opt}
-          <button
-            type="button"
-            disabled={isScanning || startingScan}
-            onclick={() => (minLargeFileMb = opt.value)}
-            class={`pressable rounded px-1.5 py-1 text-[10px] font-semibold tabular-nums transition-colors ${
-              minLargeFileMb === opt.value
-                ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/40'
-                : 'bg-[#131924] text-slate-400 hover:text-slate-200'
-            } disabled:opacity-50`}
-          >
-            {opt.label}
-          </button>
-        {/each}
-      </div>
+  <div
+    class="flex shrink-0 items-center justify-between gap-2 px-3.5 py-2.5"
+    style="border-bottom: 1px solid var(--win-stroke);"
+  >
+    <div class="min-w-0">
+      <p class="text-[12px] font-semibold" style="color: var(--win-text);">Disk analyzer</p>
+      <p class="truncate text-[11px]" style="color: var(--win-text-tertiary);">
+        Large files threshold
+      </p>
+    </div>
+    <div class="win-segmented shrink-0 text-[10px]">
+      {#each THRESHOLD_OPTIONS as opt}
+        <button
+          type="button"
+          disabled={isScanning || startingScan}
+          onclick={() => (minLargeFileMb = opt.value)}
+          data-active={minLargeFileMb === opt.value ? 'true' : 'false'}
+          class="win-segment tabular-nums px-1.5 py-1 disabled:opacity-50"
+        >
+          {opt.label}
+        </button>
+      {/each}
     </div>
   </div>
 
-  <div class="thin-scroll flex-1 space-y-3 overflow-y-auto p-3.5">
+  <div class="thin-scroll flex-1 space-y-4 overflow-y-auto p-3.5">
     {#if errorMsg}
-      <p class="rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">
+      <p class="win-infobar-danger px-3 py-2 text-[11px]">
         {errorMsg}
       </p>
     {/if}
 
-    <div class="space-y-1.5">
-      <div class="flex items-center justify-between">
-        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Drives</h2>
+    <section class="space-y-2">
+      <div class="flex items-center justify-between px-0.5">
+        <h2 class="win-section-title">Local drives</h2>
         {#if loadingDrives}
-          <span class="text-[10px] text-slate-500">Loading...</span>
+          <span class="text-[10px]" style="color: var(--win-text-tertiary);">Loading...</span>
         {/if}
       </div>
 
       {#if drives.length > 0}
-        <div class="space-y-1.5">
+        <div class="win-list">
           {#each drives as drive}
             {@const usedPct = driveUsedPct(drive)}
-            <div class="rounded-lg border border-white/[0.08] bg-[#131924] px-2.5 py-2">
+            <div class="px-3 py-2.5">
               <div class="flex items-center justify-between gap-2">
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5">
-                    <span class="font-mono text-[12px] font-bold text-slate-100">{drive.rootPath}</span>
-                    <span class="truncate text-[11px] text-slate-400">
+                    <span class="font-mono text-[12px] font-semibold" style="color: var(--win-text);">
+                      {drive.rootPath}
+                    </span>
+                    <span class="truncate text-[11px]" style="color: var(--win-text-secondary);">
                       {drive.label || 'Local Disk'}
                     </span>
                   </div>
-                  <p class="tabular-nums text-[10px] text-slate-400">
+                  <p class="tabular-nums text-[11px]" style="color: var(--win-text-tertiary);">
                     {formatBytes(drive.usedBytes)} / {formatBytes(drive.totalBytes)} · {formatBytes(drive.freeBytes)} free
                   </p>
                 </div>
@@ -206,30 +204,35 @@
                   type="button"
                   disabled={isScanning || startingScan}
                   onclick={() => startScan(drive.rootPath)}
-                  class="pressable shrink-0 rounded-md border border-white/[0.1] bg-[#1a2232] px-2.5 py-1 text-[11px] font-semibold text-sky-300 hover:bg-[#243045] disabled:opacity-45"
+                  class="win-btn shrink-0 px-2.5 py-1 text-[11px]"
                 >
                   Scan
                 </button>
               </div>
-              <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#0b0f17]">
+              <div
+                class="mt-2 h-1.5 w-full overflow-hidden rounded-full"
+                style="background: var(--win-meter-track);"
+              >
                 <div
-                  class={`h-full rounded-full transition-all ${
-                    usedPct >= 90 ? 'bg-rose-400' : usedPct >= 75 ? 'bg-amber-400' : 'bg-sky-400'
-                  }`}
-                  style={`width: ${usedPct}%`}
+                  class="h-full rounded-full"
+                  style="width: {usedPct}%; background: {usedPct >= 90
+                    ? 'var(--win-danger-dot)'
+                    : usedPct >= 75
+                      ? 'var(--win-caution-dot)'
+                      : 'var(--win-accent)'}; transition: width 220ms var(--ease-out);"
                 ></div>
               </div>
             </div>
           {/each}
         </div>
       {:else if !loadingDrives}
-        <div class="rounded-lg border border-white/[0.06] bg-[#131924] px-3 py-3 text-center text-[11px] text-slate-400">
+        <div class="win-card px-3 py-4 text-center text-[11px]" style="color: var(--win-text-secondary);">
           No fixed drives detected.
         </div>
       {/if}
 
       <form
-        class="flex gap-1.5 pt-0.5"
+        class="flex gap-1.5"
         onsubmit={(e) => {
           e.preventDefault();
           void startScan(customPath);
@@ -240,24 +243,24 @@
           bind:value={customPath}
           disabled={isScanning || startingScan}
           placeholder="Custom folder (e.g. C:\Users)"
-          class="min-w-0 flex-1 rounded-md border border-white/[0.1] bg-[#0b0f17] px-2.5 py-1.5 text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-sky-400/60 focus:outline-none disabled:opacity-50"
+          class="win-input min-w-0 flex-1 px-2.5 py-1.5 text-[11px]"
         />
         <button
           type="submit"
           disabled={isScanning || startingScan || !customPath.trim()}
-          class="pressable shrink-0 rounded-md border border-white/[0.1] bg-[#1a2232] px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-[#243045] disabled:opacity-45"
+          class="win-btn shrink-0 px-3 py-1.5 text-[11px]"
         >
           Scan
         </button>
       </form>
-    </div>
+    </section>
 
     {#if isScanning && scanStatus}
-      <div class="rounded-lg border border-sky-400/25 bg-[#131924] p-3">
+      <section class="win-card p-3">
         <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <p class="text-[11px] font-semibold text-sky-300">Scanning</p>
-            <p class="truncate font-mono text-[10px] text-slate-400" title={scanStatus.rootPath}>
+            <p class="text-[12px] font-semibold" style="color: var(--win-accent-soft);">Scanning</p>
+            <p class="truncate font-mono text-[10px]" style="color: var(--win-text-tertiary);" title={scanStatus.rootPath}>
               {scanStatus.rootPath}
             </p>
           </div>
@@ -265,153 +268,154 @@
             type="button"
             disabled={cancelling}
             onclick={cancelScan}
-            class="pressable shrink-0 rounded-md bg-rose-500/90 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+            class="win-btn-danger shrink-0 px-2.5 py-1 text-[11px]"
           >
             {cancelling ? 'Cancelling...' : 'Cancel'}
           </button>
         </div>
 
-        <div class="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#0b0f17]">
-          <div class="h-full w-2/3 animate-pulse rounded-full bg-sky-400"></div>
+        <div
+          class="mt-2.5 h-1.5 w-full overflow-hidden rounded-full"
+          style="background: var(--win-meter-track);"
+        >
+          <div class="h-full w-2/3 animate-pulse rounded-full" style="background: var(--win-accent);"></div>
         </div>
 
         <div class="mt-2.5 grid grid-cols-2 gap-2 text-[11px]">
-          <div class="rounded bg-[#0b0f17] px-2 py-1.5">
-            <span class="block text-[9px] uppercase text-slate-500">Scanned</span>
-            <span class="tabular-nums font-semibold text-slate-200">
+          <div class="rounded-[6px] px-2.5 py-1.5" style="background: var(--win-card-subtle); border: 1px solid var(--win-stroke);">
+            <span class="block text-[10px]" style="color: var(--win-text-tertiary);">Scanned</span>
+            <span class="tabular-nums font-semibold" style="color: var(--win-text);">
               {formatBytes(scanStatus.scannedBytes)}
             </span>
           </div>
-          <div class="rounded bg-[#0b0f17] px-2 py-1.5">
-            <span class="block text-[9px] uppercase text-slate-500">Elapsed</span>
-            <span class="tabular-nums font-semibold text-slate-200">
+          <div class="rounded-[6px] px-2.5 py-1.5" style="background: var(--win-card-subtle); border: 1px solid var(--win-stroke);">
+            <span class="block text-[10px]" style="color: var(--win-text-tertiary);">Elapsed</span>
+            <span class="tabular-nums font-semibold" style="color: var(--win-text);">
               {formatDuration(scanStatus.elapsedMs)}
             </span>
           </div>
-          <div class="rounded bg-[#0b0f17] px-2 py-1.5">
-            <span class="block text-[9px] uppercase text-slate-500">Files</span>
-            <span class="tabular-nums font-semibold text-slate-200">
+          <div class="rounded-[6px] px-2.5 py-1.5" style="background: var(--win-card-subtle); border: 1px solid var(--win-stroke);">
+            <span class="block text-[10px]" style="color: var(--win-text-tertiary);">Files</span>
+            <span class="tabular-nums font-semibold" style="color: var(--win-text);">
               {scanStatus.scannedFiles.toLocaleString()}
             </span>
           </div>
-          <div class="rounded bg-[#0b0f17] px-2 py-1.5">
-            <span class="block text-[9px] uppercase text-slate-500">Folders</span>
-            <span class="tabular-nums font-semibold text-slate-200">
+          <div class="rounded-[6px] px-2.5 py-1.5" style="background: var(--win-card-subtle); border: 1px solid var(--win-stroke);">
+            <span class="block text-[10px]" style="color: var(--win-text-tertiary);">Folders</span>
+            <span class="tabular-nums font-semibold" style="color: var(--win-text);">
               {scanStatus.scannedDirs.toLocaleString()}
             </span>
           </div>
         </div>
-      </div>
+      </section>
     {:else if scanStatus && (scanStatus.state === 'completed' || scanStatus.state === 'cancelled')}
-      <div class="space-y-2.5">
-        <div class="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#131924] px-2.5 py-2">
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5">
-              <span class="truncate font-mono text-[11px] font-semibold text-slate-200" title={scanStatus.rootPath}>
-                {scanStatus.rootPath}
+      <section class="space-y-2.5">
+        <div class="win-card px-3 py-2">
+          <div class="flex items-center gap-1.5">
+            <span class="truncate font-mono text-[11px] font-semibold" style="color: var(--win-text);" title={scanStatus.rootPath}>
+              {scanStatus.rootPath}
+            </span>
+            {#if scanStatus.state === 'cancelled'}
+              <span
+                class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                style="background: var(--win-caution-bg); color: var(--win-caution-text);"
+              >
+                Partial
               </span>
-              {#if scanStatus.state === 'cancelled'}
-                <span class="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-amber-300">
-                  Partial (Cancelled)
-                </span>
-              {/if}
-            </div>
-            <p class="tabular-nums text-[10px] text-slate-400">
-              {formatBytes(scanStatus.scannedBytes)} · {scanStatus.scannedFiles.toLocaleString()} files · {formatDuration(scanStatus.elapsedMs)}
-            </p>
+            {/if}
           </div>
+          <p class="tabular-nums text-[11px]" style="color: var(--win-text-tertiary);">
+            {formatBytes(scanStatus.scannedBytes)} · {scanStatus.scannedFiles.toLocaleString()} files · {formatDuration(scanStatus.elapsedMs)}
+          </p>
         </div>
 
         {#if scanStatus.truncated}
-          <div class="rounded-lg border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+          <div class="win-infobar-caution px-3 py-2 text-[11px]">
             Scan reached the safety entry cap; results reflect the scanned portion only.
           </div>
         {/if}
 
-        <div class="grid grid-cols-2 gap-1 rounded-lg border border-white/[0.08] bg-[#0b0f17] p-0.5">
+        <div class="win-segmented win-segmented-fill text-[11px]">
           <button
             type="button"
             onclick={() => (resultView = 'folders')}
-            class={`pressable rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-              resultView === 'folders'
-                ? 'bg-[#1a2232] text-sky-300'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
+            data-active={resultView === 'folders' ? 'true' : 'false'}
+            class="win-segment py-1"
           >
-            Top Folders ({scanStatus.topFolders.length})
+            Top folders ({scanStatus.topFolders.length})
           </button>
           <button
             type="button"
             onclick={() => (resultView = 'files')}
-            class={`pressable rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-              resultView === 'files'
-                ? 'bg-[#1a2232] text-sky-300'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
+            data-active={resultView === 'files' ? 'true' : 'false'}
+            class="win-segment py-1"
           >
-            Large Files ({scanStatus.largeFiles.length})
+            Large files ({scanStatus.largeFiles.length})
           </button>
         </div>
 
         {#if resultView === 'folders'}
           {#if scanStatus.topFolders.length > 0}
-            <div class="space-y-1.5">
+            <div class="win-list">
               {#each scanStatus.topFolders as folder}
                 {@const barWidth = Math.max(2, Math.min(100, folder.pctOfScanned))}
-                <div class="rounded-lg border border-white/[0.07] bg-[#131924] px-2.5 py-2">
+                <div class="px-3 py-2.5">
                   <div class="flex items-center justify-between gap-2">
                     <div class="min-w-0">
-                      <p class="truncate text-[12px] font-medium text-slate-100" title={folder.path}>
+                      <p class="truncate text-[12px] font-medium" style="color: var(--win-text);" title={folder.path}>
                         {folder.name}
                       </p>
-                      <p class="tabular-nums text-[10px] text-slate-400">
+                      <p class="tabular-nums text-[10px]" style="color: var(--win-text-tertiary);">
                         {folder.fileCount.toLocaleString()} files
                       </p>
                     </div>
                     <div class="shrink-0 text-right">
-                      <p class="tabular-nums text-[12px] font-semibold text-slate-200">
+                      <p class="tabular-nums text-[12px] font-semibold" style="color: var(--win-text);">
                         {formatBytes(folder.sizeBytes)}
                       </p>
-                      <p class="tabular-nums text-[10px] text-sky-300/85">
+                      <p class="tabular-nums text-[10px]" style="color: var(--win-text-secondary);">
                         {folder.pctOfScanned.toFixed(1)}%
                       </p>
                     </div>
                   </div>
-                  <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#0b0f17]">
+                  <div
+                    class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full"
+                    style="background: var(--win-meter-track);"
+                  >
                     <div
-                      class="h-full rounded-full bg-sky-400"
-                      style={`width: ${barWidth}%`}
+                      class="h-full rounded-full"
+                      style="width: {barWidth}%; background: var(--win-accent);"
                     ></div>
                   </div>
                 </div>
               {/each}
             </div>
           {:else}
-            <div class="rounded-lg border border-white/[0.06] bg-[#131924] px-3 py-5 text-center text-[11px] text-slate-400">
+            <div class="win-card px-3 py-5 text-center text-[11px]" style="color: var(--win-text-secondary);">
               No subfolder data available for this scan.
             </div>
           {/if}
         {:else if scanStatus.largeFiles.length > 0}
-          <div class="space-y-1.5">
+          <div class="win-list">
             {#each scanStatus.largeFiles as file}
-              <div class="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#131924] px-2.5 py-2">
+              <div class="flex items-center justify-between gap-2 px-3 py-2.5">
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="truncate text-[12px] font-medium text-slate-100" title={file.name}>
+                    <span class="truncate text-[12px] font-medium" style="color: var(--win-text);" title={file.name}>
                       {file.name}
                     </span>
-                    <span class="shrink-0 tabular-nums text-[11px] font-semibold text-sky-300">
+                    <span class="shrink-0 tabular-nums text-[11px] font-semibold" style="color: var(--win-accent-soft);">
                       {formatBytes(file.sizeBytes)}
                     </span>
                   </div>
-                  <p class="truncate font-mono text-[10px] text-slate-400" title={file.path}>
+                  <p class="truncate font-mono text-[10px]" style="color: var(--win-text-tertiary);" title={file.path}>
                     {file.path}
                   </p>
                 </div>
                 <button
                   type="button"
                   onclick={() => revealFile(file.path)}
-                  class="pressable shrink-0 rounded-md border border-white/[0.1] bg-[#1a2232] px-2 py-1 text-[10px] font-medium text-slate-200 hover:bg-[#243045]"
+                  class="win-btn shrink-0 px-2 py-1 text-[11px]"
                 >
                   Reveal
                 </button>
@@ -419,11 +423,11 @@
             {/each}
           </div>
         {:else}
-          <div class="rounded-lg border border-white/[0.06] bg-[#131924] px-3 py-5 text-center text-[11px] text-slate-400">
+          <div class="win-card px-3 py-5 text-center text-[11px]" style="color: var(--win-text-secondary);">
             No files ≥ {scanStatus.minLargeFileMb} MB found.
           </div>
         {/if}
-      </div>
+      </section>
     {/if}
   </div>
 </div>

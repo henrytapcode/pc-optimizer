@@ -33,6 +33,17 @@ pub fn normalize_whitelist(whitelist: &[String]) -> HashSet<String> {
         .collect()
 }
 
+pub fn is_elevated() -> bool {
+    #[cfg(windows)]
+    {
+        win32::is_elevated()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 pub fn get_system_snapshot() -> SystemSnapshot {
     #[cfg(windows)]
     {
